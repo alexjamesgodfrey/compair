@@ -44,6 +44,12 @@ export function Stats({ data, open, paused }: Props) {
   )
 }
 
+function saveSelection(id: string, k: number) {
+  const saved = position()
+  if (saved.page === 'Stats' && (saved.statPlate !== id || saved.statBand !== k))
+    remember({ statPlate: id, statBand: k })
+}
+
 function Explorer({ d, data, open }: Pick<Props, 'data' | 'open'> & { d: Distribution }) {
   const [selected, select] = useState(() => position().statPlate || d.plates[d.nearest(0.5)].id)
   const [range, band] = useState(() => position().statBand || 1)
@@ -57,19 +63,25 @@ function Explorer({ d, data, open }: Pick<Props, 'data' | 'open'> & { d: Distrib
   const percentile = ordinal(d.percentiles[index])
   useEffect(() => {
     if (selected !== plate.id) select(plate.id)
-    const save = () => {
-      if (position().page === 'Stats') remember({ statPlate: plate.id, statBand: active.k })
-    }
-    // Avoid hitting Safari's history update limit during a long drag.
-    const timer = setTimeout(save, 160)
+    // Only hover, in-progress dragging and held keys need to be coalesced.
+    // Browsers may take their reload snapshot before pagehide runs.
+    const save = () => saveSelection(plate.id, active.k)
+    const timer = setTimeout(save, 200)
     window.addEventListener('pagehide', save)
     return () => {
       clearTimeout(timer)
       window.removeEventListener('pagehide', save)
     }
   }, [plate.id, active.k, selected])
-  const move = (i: number) => select(d.plates[Math.min(n - 1, Math.max(0, i))].id)
-  const details = () => open(plate.id)
+  const move = (i: number, transient = false) => {
+    const id = d.plates[Math.min(n - 1, Math.max(0, i))].id
+    if (!transient) saveSelection(id, active.k)
+    select(id)
+  }
+  const details = () => {
+    saveSelection(plate.id, active.k)
+    open(plate.id)
+  }
   return (
     <>
       <dl className="statOverview">
@@ -118,7 +130,14 @@ function Explorer({ d, data, open }: Pick<Props, 'data' | 'open'> & { d: Distrib
           <div className="sigmaBand">
             <div className="bandButtons" role="group" aria-label="Standard deviations from the mean">
               {d.bands.map(({ k }) => (
-                <button key={k} aria-pressed={k === active.k} onClick={() => band(k)}>
+                <button
+                  key={k}
+                  aria-pressed={k === active.k}
+                  onClick={() => {
+                    saveSelection(plate.id, k)
+                    band(k)
+                  }}
+                >
                   ±{k}σ
                 </button>
               ))}
@@ -222,7 +241,7 @@ function Curve({
   d: Distribution
   index: number
   range: number
-  move: (index: number) => void
+  move: (index: number, transient?: boolean) => void
   details: () => void
   description: string
 }) {
@@ -241,7 +260,7 @@ function Curve({
   const ticks = d.spread ? [-3, -2, -1, 0, 1, 2, 3].filter((k) => Math.abs(k) * stride < d.extent) : [0]
   function slide(e: PointerEvent<HTMLDivElement>) {
     const box = e.currentTarget.getBoundingClientRect()
-    move(d.nearest((e.clientX - box.left) / box.width))
+    move(d.nearest((e.clientX - box.left) / box.width), e.type === 'pointermove')
   }
   function key(e: KeyboardEvent<HTMLDivElement>) {
     const jump = Math.max(1, Math.round(d.plates.length / 10))
@@ -258,7 +277,7 @@ function Curve({
     if (e.metaKey || e.ctrlKey || e.altKey) return
     if (Object.hasOwn(keys, e.key)) {
       e.preventDefault()
-      move(keys[e.key])
+      move(keys[e.key], e.repeat)
     } else if (e.key === 'Enter') {
       e.preventDefault()
       details()
@@ -276,6 +295,7 @@ function Curve({
       aria-valuenow={index + 1}
       aria-valuetext={description}
       onKeyDown={key}
+      onKeyUp={() => saveSelection(plate.id, range)}
       onPointerDown={(e) => {
         if (!e.isPrimary || e.button !== 0) return
         pointer.current = e.pointerId

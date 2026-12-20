@@ -117,6 +117,7 @@ for (const engine of [chromium, webkit]) {
       await session.detach()
     }
     await btn('±2σ').click()
+    assert.equal(await page.evaluate(() => history.state.compair.statBand), 2)
     assert.equal(await btn('±2σ').getAttribute('aria-pressed'), 'true')
     const mean = scores.reduce((s, p) => s + p.score, 0) / max
     const sd = Math.sqrt(scores.reduce((s, p) => s + (p.score - mean) ** 2, 0) / max)
@@ -125,8 +126,7 @@ for (const engine of [chromium, webkit]) {
     await slider.press('Home')
     await slider.press('ArrowRight')
     const chosen = await label()
-    await page.locator('.statThumb img.loaded').waitFor()
-    await page.waitForFunction(() => history.state?.compair?.statBand === 2)
+    assert.equal(await page.evaluate(() => history.state.compair.statPlate), scores[1].id)
     requests.length = 0
     await page.reload()
     await slider.waitFor()
