@@ -15,11 +15,13 @@ npm install
 npm run dev
 ```
 
-Open <http://127.0.0.1:5173>. Choose **Start voting**, **Explore rankings** or **Try admin**. The demo has 72 illustrated plates, fictional members, example reactions, votes, history and admin tools. It uses SQLite in the browser, makes no authentication or API requests, and resets when you reload. No accounts or local exports are needed.
+Open <http://127.0.0.1:5173>. Choose **Start voting**, **Explore rankings** or **Try admin**. The demo has 72 illustrated plates, fictional members, example reactions, votes, history and admin tools. It uses SQLite in the browser and makes no authentication or API requests. Reload to resume in the same tab. Sign out to reset the demo. No accounts or local exports are needed.
 
 ## What voters see
 
 - Voting shows two equally sized crops in random order. Tap either plate, open its context photo, skip or undo. The arrow keys choose a side. S skips and U undoes.
+- A signed-in refresh restores the current screen and any unexpired ballot. Anonymous reactions come from the displayed shot. After a choice, both ratings move from their previous values to the recorded new values. Reduced motion shows the final values immediately.
+- The browser prepares up to three pairs ahead. After each round, keep voting or open the standings.
 - The first ten active choices unlock rankings, activity and individual score histories. Undoing the tenth relocks them. The threshold is configurable.
 - The board shows coverage, provisional results, ties and score uncertainty. Voters can inspect opponents, member choices and their own agreement with the group. Contributor credit is optional.
 - The organizer can invite people, open enrollment, preview corrections, restore excluded votes, inspect revisions and download a ranked sequence.

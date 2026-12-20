@@ -10,9 +10,14 @@ const { outputFiles } = await build({
   stdin: {
     contents: `
  import handler,{serve} from './src/index.ts'
+ import { Problem } from './src/core.ts'
  export default {
   async fetch(req,env,ctx){
    if(req.url.endsWith('/run-schedule')){await handler.scheduled({cron:'15 3 * * *'},env);return new Response('ok')}
+   if(req.headers.has('x-cookie-mode'))return serve(req,env,ctx,async(_,r)=>{
+     if(r.headers.get('authorization')!=='Bearer allowed.test.session')throw new Problem(401,'Sign in required.')
+     return {phone:'+12025550100',sub:'user_0100'}
+   })
    if(!req.headers.has('x-synthetic'))return handler.fetch(req,env,ctx)
    return serve(req,env,ctx,async()=>({phone:req.headers.get('x-synthetic'),sub:'user_'+req.headers.get('x-synthetic').slice(-4)}))
   }
@@ -140,9 +145,36 @@ try {
     await call('photo/' + e.id + '/crop', 8, null, 404)
   }
   const choose = (b, i) => ({ kind: 'choice', aid: b.id, winner: b.entries[i % 2].id, idem: randomUUID() })
+  const fromCookie = (cookie, from = origin, path = 'resume') =>
+    mf.dispatchFetch(origin + '/api/' + path, {
+      method: 'POST',
+      headers: { origin: from, 'x-cookie-mode': '1', cookie, 'Content-Type': 'application/json' },
+      body: '{}',
+    })
+  const cookie = 'other=value; __session=allowed.test.session; mode=test'
+  const boot = await fromCookie(cookie)
+  assert.equal(boot.headers.get('cache-control'), 'private, no-store')
+  const loaded = await boot.json()
+  assert.equal(loaded.ballot.id, first[0].id)
+  assert.equal(Object.keys(loaded.crops).length, 2)
+  for (const data of Object.values(loaded.crops))
+    assert.equal(Buffer.from(data, 'base64').toString(), 'known')
+  assert.equal((await fromCookie('__session=expired.test.session')).status, 401)
+  assert.equal((await fromCookie(cookie, 'https://outside.test')).status, 403)
+  assert.equal((await fromCookie(cookie, origin, 'ballot')).status, 401)
+  const previews = await Promise.all([0, 0].map(() => call('ahead', 0, { aid: first[0].id })))
+  assert.deepEqual(previews[0], previews[1])
+  assert.equal(previews[0].crops.length, 6)
+  const previewCrop = previews[0].crops[0]
+  await bucket.put('v1/' + previewCrop + '.webp', 'preview')
+  assert.equal(await call('photo/' + previewCrop + '/crop'), 'preview')
+  await call('photo/' + previewCrop + '/context', 0, null, 404)
+  await call('photo/' + previewCrop + '/crop', 1, null, 404)
   const data = choose(first[0], 0)
   const copies = await Promise.all([call('vote', 0, data), call('vote', 0, data)])
   assert.equal(copies[0].id, copies[1].id)
+  const promoted = await call('ballot', 0, {})
+  assert.deepEqual(promoted.entries.map((e) => e.shots[0]).sort(), previews[0].crops.slice(0, 2).sort())
   await Promise.all([1, 2, 3, 4].map((i) => call('vote', i, choose(first[i + 1], i))))
   for (let i = 0; i < 9; i++) await call('vote', 0, choose(await call('ballot', 0, {}), i))
   const before = await call('board')

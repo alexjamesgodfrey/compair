@@ -1,17 +1,29 @@
-import config from '../config/competition.ts'
 import { sql, one, many, uid, requireThat, closed, Problem } from './core.ts'
-import { fit, pick, POLICY, MODEL } from './model.ts'
-import type { Vote, Score, Hold } from './model.ts'
+import { fit, POLICY, MODEL } from './model.ts'
+import type { Vote, Score } from './model.ts'
 import type { Assignment, Member, Season, Snapshot } from './types.ts'
-export const watermark =
-  "SELECT coalesce(max(id),0) FROM events WHERE kind IN('choice','undo','exclude','restore') AND year=?"
+import { idsQuery, schedule, votesQuery, watermark } from './upcoming.ts'
+export { idsQuery, votesQuery, watermark }
 export const countVotes = async (db: D1Database, y: number, voter: string) =>
   Number(
     (await sql(db, 'SELECT count(*) AS n FROM live_votes WHERE year=? AND voter=?', y, voter).first('n')) || 0
   )
-export const votesQuery =
-  'SELECT id,voter,at,a,b,winner,duration,probability,aid FROM live_votes WHERE year=? ORDER BY id'
-export const idsQuery = 'SELECT id FROM entries WHERE live=1 AND year=? ORDER BY id'
+// Only glyphs and counts belong on a ballot. Source identities, timestamps
+// and free-form sticker descriptions stay out of the response.
+export function reactionGlyphs(raw: string) {
+  return raw
+    .replace(/\[sticker[^\]]*\]/gi, 'Sticker')
+    .split(/\s+/u)
+    .filter(
+      (x) =>
+        x === 'Sticker' ||
+        /^[0-9#*]\uFE0F?\u20E3$/u.test(x) ||
+        (x.length <= 32 &&
+          /^[\p{Extended_Pictographic}\p{Regional_Indicator}\p{Emoji_Modifier}\uFE0F\u200D\u{E0020}-\u{E007F}]+$/u.test(
+            x
+          ))
+    )
+}
 export async function ballot(db: D1Database, s: Season, m: Member) {
   requireThat(!closed(s), 409, 'Voting has closed.')
   const y = s.year,
@@ -26,42 +38,10 @@ export async function ballot(db: D1Database, s: Season, m: Member) {
       now + 500
     )
     if (!event) {
-      const [catalog, active, held, history, own, restricted, provenance] = await db.batch<
-        Record<string, unknown>
-      >([
-        sql(db, idsQuery, y),
-        sql(db, votesQuery, y),
-        sql(db, 'SELECT lo,hi,voter FROM holds WHERE year=? AND expires>?', y, now),
-        sql(db, "SELECT a,b FROM events WHERE year=? AND voter=? AND kind='assign' ORDER BY id", y, v),
-        sql(
-          db,
-          'SELECT DISTINCT entry FROM shots s JOIN uploads u ON u.id=s.upload WHERE u.year=? AND u.owner=?',
-          y,
-          v
-        ),
-        sql(db, 'SELECT 1 FROM excluded WHERE year=? AND voter=?', y, v),
-        sql(
-          db,
-          'SELECT (' +
-            watermark +
-            ') mark,s.id,s.cutoff FROM seasons y LEFT JOIN snapshots s ON y.current_snapshot=s.id WHERE y.year=?',
-          y,
-          y
-        ),
-      ])
-      requireThat(!restricted.results.length, 403, 'Voting is unavailable for this account.')
-      const ids = catalog.results.map((r) => String(r.id))
-      const x = pick(
-        ids,
-        active.results as unknown as Vote[],
-        held.results as unknown as Hold[],
-        history.results as unknown as { a: string; b: string }[],
-        new Set(own.results.map((r) => String(r.entry))),
-        s.closes - now <= config.ranking.finalHours * 3600000
-      )
+      const { promote, source } = await schedule(db, s, v, now)
+      const x = promote()
       if (!x) return { done: true }
-      const aid = uid(),
-        source = provenance.results[0]
+      const aid = uid()
       try {
         event = await one<Assignment>(
           db,
@@ -86,15 +66,16 @@ export async function ballot(db: D1Database, s: Season, m: Member) {
       }
     }
     if (!event) continue
-    const rows = await many<{ id: string; entry: string }>(
+    const rows = await many<{ id: string; entry: string; reactions: string }>(
       db,
-      'SELECT id,entry FROM shots WHERE entry IN (?,?) AND approved=1 ORDER BY ordinal,id',
+      'SELECT sh.id,sh.entry,u.reactions FROM shots sh JOIN uploads u ON u.id=sh.upload JOIN entries e ON e.id=sh.entry WHERE sh.entry IN (?,?) AND sh.approved=1 AND e.live=1 ORDER BY sh.ordinal,sh.id',
       event.a,
       event.b
     )
     const entries = [event.a, event.b].map((id) => ({
       id,
       shots: rows.filter((r) => r.entry === id).map((r) => r.id),
+      reactions: reactionGlyphs(rows.find((r) => r.entry === id)?.reactions ?? ''),
     }))
     requireThat(
       entries.every((x) => x.shots.length),

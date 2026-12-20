@@ -1,4 +1,5 @@
 import type { Clerk, SignInResource, SignUpResource } from '@clerk/shared/types'
+import { clearPosition, position, remember } from './navigation.ts'
 declare const __CLERK_ORIGIN__: string, __CLERK_PUBLISHABLE_KEY__: string
 declare global {
   interface Window {
@@ -7,9 +8,13 @@ declare global {
 }
 export const demo = import.meta.env.MODE === 'demo'
 const test = import.meta.env.MODE === 'integration'
-let demoMember: string | null = null
+const previousDemo = demo ? position().demo : undefined
+let demoMember: string | null = previousDemo === undefined ? null : '+1202555010' + previousDemo
 export function selectDemo(i: number) {
-  if (demo) demoMember = '+1202555010' + i
+  if (demo) {
+    demoMember = '+1202555010' + i
+    remember({ demo: i })
+  }
 }
 let flow: SignInResource | SignUpResource | undefined,
   signUp = false
@@ -86,8 +91,11 @@ export async function confirmCode(code: string) {
   flow = undefined
 }
 export async function signOut() {
-  if (demo) demoMember = null
-  else if (test) sessionStorage.clear()
+  clearPosition()
+  if (demo) {
+    demoMember = null
+    sessionStorage.removeItem('compair-demo')
+  } else if (test) sessionStorage.clear()
   else await window.Clerk.signOut()
   location.replace('/')
 }
@@ -106,6 +114,47 @@ export function explain(e: any) {
 export let year = 0
 export function chooseSeason(y: number) {
   year = y
+}
+export const returning =
+  !!position().scope ||
+  !!demoMember ||
+  (test
+    ? !!sessionStorage.getItem('fixture')
+    : !demo && /(?:^|;\s*)__(?:session=[^;]+|client_uat=[1-9]\d*)/.test(document.cookie))
+export async function resume<T>(): Promise<T | null> {
+  const { page, year: savedYear, scope, detail, memberVote, continued, pending } = position()
+  const body = { page, year: savedYear, scope, detail, memberVote, continued, pending }
+  if (savedYear && Number.isSafeInteger(savedYear)) chooseSeason(savedYear)
+  // Race the normal Clerk initialization with the Worker validating a
+  // still-current cookie. A stale cookie falls back to the refreshed token.
+  const ready = token()
+  ready.catch(() => {})
+  if (!demo && !test && returning && !pending) {
+    const res = await fetch('/api/resume' + (year ? '?year=' + year : ''), {
+      method: 'POST',
+      credentials: 'same-origin',
+      cache: 'no-store',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+    if (res.ok) return res.json()
+    if (res.status === 404) chooseSeason(0)
+  }
+  if (!(await ready)) return null
+  if (!pending) return call<T>('resume', body)
+  // A reload can race a keepalive POST. Check the ledger for the request
+  // id before loading another ballot. Never resubmit a choice on refresh.
+  for (const wait of [0, 175, 400, 850]) {
+    if (wait) await new Promise((resolve) => setTimeout(resolve, wait))
+    const data = await call<T & { pending?: boolean }>('resume', body)
+    if (!data.pending) {
+      remember({ pending: undefined })
+      return data
+    }
+  }
+  const current = await call<T>('resume', { ...body, pending: undefined })
+  remember({ pending: undefined })
+  return { ...current, unconfirmed: true }
 }
 export async function api(path: string, body?: unknown, auth = true) {
   const headers: Record<string, string> = {}
@@ -126,6 +175,7 @@ export async function api(path: string, body?: unknown, auth = true) {
     body: body === undefined ? undefined : JSON.stringify(body),
     cache: 'no-store',
     credentials: 'same-origin',
+    keepalive: path === 'vote',
   }
   const r =
     import.meta.env.MODE === 'demo'
@@ -134,6 +184,8 @@ export async function api(path: string, body?: unknown, auth = true) {
   if (!r.ok) {
     const msg = ((await r.json().catch(() => ({}))) as { error?: string }).error
     if (r.status === 401) window.dispatchEvent(new Event('expired'))
+    if (r.status === 403 && msg === 'Acknowledge vote visibility first.')
+      window.dispatchEvent(new Event('consent-required'))
     throw Object.assign(Error(msg || 'Connection failed. Please try again.'), { status: r.status })
   }
   return r

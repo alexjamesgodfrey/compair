@@ -15,8 +15,8 @@ type Stored = {
 const publicReceipt = (r: Stored) => ({
   model: r.model,
   ratings: [
-    { id: r.a, score: r.after_a, change: r.after_a - r.before_a },
-    { id: r.b, score: r.after_b, change: r.after_b - r.before_b },
+    { id: r.a, before: r.before_a, score: r.after_a, change: r.after_a - r.before_a },
+    { id: r.b, before: r.before_b, score: r.after_b, change: r.after_b - r.before_b },
   ],
 })
 // All later events are ignored, including later undos and corrections. Only

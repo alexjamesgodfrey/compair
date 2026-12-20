@@ -13,18 +13,30 @@ const migrations = import.meta.glob('../migrations/*.sql', {
 }) as Record<string, string>
 async function start() {
   const SQL = await init({ locateFile: () => wasm })
-  const db = new SQL.Database()
-  for (const name of Object.keys(migrations).sort()) db.run(migrations[name])
+  // Demo only. Save the fictional contest within this tab on a reload.
+  // A fresh navigation or sign-out starts over. Production never loads SQL.js.
+  const version = config.year + '-' + Object.keys(migrations).sort().join(',')
+  let saved: Uint8Array | undefined
+  try {
+    const record = JSON.parse(sessionStorage.getItem('compair-demo') || 'null')
+    if (history.state?.compair?.scope && record?.version === version)
+      saved = Uint8Array.from(atob(record.data), (c) => c.charCodeAt(0))
+    else sessionStorage.removeItem('compair-demo')
+  } catch {}
+  const db = new SQL.Database(saved)
+  if (!saved) for (const name of Object.keys(migrations).sort()) db.run(migrations[name])
+  db.run('PRAGMA foreign_keys=ON')
   const now = Date.now()
   const year = config.year,
     from = Date.parse(config.opens),
     to = Date.parse(config.closes)
   const inSeason = from <= now && now + 3600000 < to
-  db.run('UPDATE seasons SET year=?,opens=?,closes=? WHERE active=1', [
-    year,
-    inSeason ? from : now - 86400000,
-    inSeason ? to : now + 604800000,
-  ])
+  if (!saved)
+    db.run('UPDATE seasons SET year=?,opens=?,closes=? WHERE active=1', [
+      year,
+      inSeason ? from : now - 86400000,
+      inSeason ? to : now + 604800000,
+    ])
   class Statement {
     query: string
     params: any[] = []
@@ -91,7 +103,7 @@ async function start() {
   const env = {
     DB,
     ORIGIN: location.origin,
-    PHONE_KEY: crypto.randomUUID(),
+    PHONE_KEY: 'fictional-members-only',
     NETWORK_KEY: crypto.randomUUID(),
     MEDIA: {
       async get(path: string) {
@@ -100,33 +112,42 @@ async function start() {
       },
     },
   } as unknown as Env
-  for (let i = 0; i < names.length; i++) {
-    const id = key(500 + i),
-      hash = await phoneHash(env, phone(i))
-    db.run('INSERT INTO people(id,alias,role,invited,consent,credits) VALUES(?,?,?,?,?,?)', [
-      id,
-      names[i],
-      i === 0 ? 'admin' : 'member',
-      1,
-      i === 4 ? 0 : 1,
-      i === 1 ? 1 : 0,
-    ])
-    db.run('INSERT INTO identities(hash,person) VALUES(?,?)', [hash, id])
-    db.run('INSERT INTO memberships VALUES(?,?)', [year, id])
-  }
-  for (let i = 0; i < labels.length; i++) {
-    const id = key(i)
-    db.run("INSERT INTO entries VALUES(?,?,?,'Demo',1)", [id, year, labels[i]])
-    db.run("INSERT INTO uploads VALUES(?,?,?,?,?,'👍','reviewed')", [
-      id,
-      year,
-      key(500 + (i % names.length)),
-      i + 1,
-      config.opens,
-    ])
-    db.run("INSERT INTO shots VALUES(?,?,?,'[0,0,1,1]',0,1)", [id, id, id])
-    db.run("INSERT INTO reaction_events VALUES(?,0,?,'add','👍')", [id, now - i * 300000])
-  }
+  if (!saved)
+    for (let i = 0; i < names.length; i++) {
+      const id = key(500 + i),
+        hash = await phoneHash(env, phone(i))
+      db.run('INSERT INTO people(id,alias,role,invited,consent,credits) VALUES(?,?,?,?,?,?)', [
+        id,
+        names[i],
+        i === 0 ? 'admin' : 'member',
+        1,
+        i === 4 ? 0 : 1,
+        i === 1 ? 1 : 0,
+      ])
+      db.run('INSERT INTO identities(hash,person) VALUES(?,?)', [hash, id])
+      db.run('INSERT INTO memberships VALUES(?,?)', [year, id])
+    }
+  if (!saved)
+    for (let i = 0; i < labels.length; i++) {
+      const id = key(i)
+      db.run("INSERT INTO entries VALUES(?,?,?,'Demo',1)", [id, year, labels[i]])
+      const emoji = ['👍', '❤️', '🔥 🔥', '😂 ❤️', '👍 ❤️ 👍', '👏', '😂', ''][i % 8]
+      db.run("INSERT INTO uploads VALUES(?,?,?,?,?,?,'reviewed')", [
+        id,
+        year,
+        key(500 + (i % names.length)),
+        i + 1,
+        config.opens,
+        emoji,
+      ])
+      db.run("INSERT INTO shots VALUES(?,?,?,'[0,0,1,1]',0,1)", [id, id, id])
+      if (emoji)
+        emoji
+          .split(' ')
+          .forEach((glyph, n) =>
+            db.run("INSERT INTO reaction_events VALUES(?,?,?,'add',?)", [id, n, now - i * 300000 + n, glyph])
+          )
+    }
   const invoke = async (request: Request) => {
     // Browsers remove the Origin header from constructed Requests. This
     // adapter stays in process, so explicitly model the same-origin header.
@@ -148,26 +169,44 @@ async function start() {
     return response
   }
   const seed = Math.max(12, config.unlock) * 3
-  for (let i = 0; i < seed + config.unlock; i++) {
-    async function call(route: string, data: unknown) {
-      const r = await invoke(
-        new Request(location.origin + '/api/' + route, {
-          method: 'POST',
-          headers: {
-            Origin: location.origin,
-            'Content-Type': 'application/json',
-            Authorization: 'Bearer ' + phone(i >= seed ? 0 : 1 + (i % 3)),
-          },
-          body: JSON.stringify(data),
-        })
-      )
-      if (!r.ok)
-        throw Error('Could not seed demonstration. ' + route + ' ' + r.status + ' ' + (await r.text()))
-      return r.json() as any
+  if (!saved)
+    for (let i = 0; i < seed + config.unlock; i++) {
+      async function call(route: string, data: unknown) {
+        const r = await invoke(
+          new Request(location.origin + '/api/' + route, {
+            method: 'POST',
+            headers: {
+              Origin: location.origin,
+              'Content-Type': 'application/json',
+              Authorization: 'Bearer ' + phone(i >= seed ? 0 : 1 + (i % 3)),
+            },
+            body: JSON.stringify(data),
+          })
+        )
+        if (!r.ok)
+          throw Error('Could not seed demonstration. ' + route + ' ' + r.status + ' ' + (await r.text()))
+        return r.json() as any
+      }
+      const b = await call('ballot', {})
+      await call('vote', {
+        kind: 'choice',
+        aid: b.id,
+        winner: b.entries[i % 2].id,
+        idem: crypto.randomUUID(),
+      })
     }
-    const b = await call('ballot', {})
-    await call('vote', { kind: 'choice', aid: b.id, winner: b.entries[i % 2].id, idem: crypto.randomUUID() })
-  }
+  window.addEventListener('pagehide', () => {
+    if (!history.state?.compair?.scope) return
+    try {
+      const bytes = db.export()
+      db.run('PRAGMA foreign_keys=ON')
+      let raw = ''
+      for (let i = 0; i < bytes.length; i += 8192) raw += String.fromCharCode(...bytes.subarray(i, i + 8192))
+      sessionStorage.setItem('compair-demo', JSON.stringify({ version, data: btoa(raw) }))
+    } catch {
+      sessionStorage.removeItem('compair-demo')
+    }
+  })
   return invoke
 }
 let runtime: ReturnType<typeof start> | undefined

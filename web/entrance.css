@@ -188,7 +188,7 @@
     animation: none;
   }
 }
-@media (max-height: 700px) and (max-width: 549px) {
+@media (max-height: 770px) and (max-width: 549px) {
   .entrance .heroArt {
     width: min(72vw, 42svh, 279px);
   }
@@ -200,6 +200,35 @@
   }
   .login form {
     gap: 12px;
+  }
+}
+@media (max-width: 549px) and (max-height: 595px) {
+  #root:has(.entrance) .top {
+    min-height: 48px;
+  }
+  .entrance .heroArt {
+    width: min(
+      70vw,
+      max(130px, calc((var(--screen) - var(--safe-top) - var(--safe-bottom) - 428px) * 2)),
+      242px
+    );
+  }
+  .entrance:not(.demoLogin) {
+    padding-block: 6px;
+    gap: 24px;
+  }
+  .login {
+    gap: 14px;
+  }
+  .login .introText {
+    gap: 6px;
+  }
+  .login form {
+    gap: 10px;
+  }
+  #root:has(.entrance) footer {
+    gap: 3px;
+    padding-block: 5px calc(5px + var(--safe-bottom));
   }
 }
 

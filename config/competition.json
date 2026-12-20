@@ -16,6 +16,7 @@
     "accent": "#c3321e"
   },
   "unlock": 10,
+  "requirePrivateConsent": false,
   "ranking": {
     "base": 1500,
     "scale": 400,

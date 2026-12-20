@@ -14,6 +14,8 @@ const screens = [
   ['phone-landscape', 667, 375],
   ['landscape', 844, 390],
   ['duo-folded', 382, 594],
+  ['duo-safari-closed', 382, 580],
+  ['duo-safari-open', 951, 537],
   ['duo', 540, 720],
   ['duo-open', 720, 540],
   ['duo-wide', 1114, 744],
@@ -55,6 +57,11 @@ for (const engine of [chromium, webkit]) {
         const metrics = await page.evaluate(() => {
           const pair = [...document.querySelectorAll('.choose')].map((x) => [x.clientWidth, x.clientHeight])
           return {
+            footer: Math.ceil(
+              (document.querySelector('footer')?.getBoundingClientRect().bottom || 0) -
+                (visualViewport?.height || innerHeight)
+            ),
+            scroll: document.documentElement.scrollHeight - innerHeight,
             countdown: Math.ceil(
               (document.querySelector('footer time')?.getBoundingClientRect().bottom || 0) - innerHeight
             ),
@@ -76,6 +83,8 @@ for (const engine of [chromium, webkit]) {
         if (metrics.over > 1 || metrics.dialogOverflow || metrics.badImage || metrics.width !== width)
           findings.push(metrics)
         if (stage === 'signin' && metrics.countdown > 0) findings.push(metrics)
+        if (['signin', 'vote', 'ratings'].includes(stage) && (metrics.footer > 1 || metrics.scroll > 1))
+          findings.push(metrics)
         if (
           stage === 'vote' &&
           (metrics.pair.length !== 2 ||

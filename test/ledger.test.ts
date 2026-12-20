@@ -91,7 +91,11 @@ test('private access, profile, server-side image authorization, origin, role and
     assert.equal((await h.send('admin/' + q, 0, {})).status, 403)
   assert.equal((await h.send('admin/settings', 1, {})).status, 403)
   const b = await deal(h)
-  assert.ok(!JSON.stringify(b).match(/owner|alias|score|reaction|sender|incoming|phone/))
+  assert.ok(!JSON.stringify(b).match(/owner|alias|score|reactor|sender|incoming|phone|timestamp|uploaded/))
+  assert.deepEqual(
+    b.entries.map((e: any) => e.reactions),
+    [[], []]
+  )
   for (const e of b.entries) {
     assert.notEqual(get(h, 'SELECT owner FROM uploads WHERE id=?', e.id).owner, h.ids[0])
     for (const kind of ['crop', 'context']) {

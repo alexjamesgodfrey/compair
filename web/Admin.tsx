@@ -93,6 +93,10 @@ export function Admin({ me, board, refresh }: { me: Profile; board?: Board; refr
               const open = e.target.checked
               run(async () => {
                 await manage('enrollment', { open })
+                if (open && !me.consent) {
+                  window.dispatchEvent(new Event('consent-required'))
+                  return
+                }
                 await load()
                 say(open ? 'Enrollment is open.' : 'Enrollment is private.')
               })

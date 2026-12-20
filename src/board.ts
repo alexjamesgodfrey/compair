@@ -1,6 +1,6 @@
 import config from '../config/competition.ts'
 import { many, one, requireThat, sql } from './core.ts'
-import { rebuild, summary } from './ledger.ts'
+import { reactionGlyphs, rebuild, summary } from './ledger.ts'
 import { fit, flags, loser, sensitivity, sigmoid } from './model.ts'
 import type { Score, Vote } from './model.ts'
 import type { Member, Season, Snapshot } from './types.ts'
@@ -37,7 +37,7 @@ export async function results(db: D1Database, s: Season) {
     ),
     many<{ id: string; alias: string; credits: number }>(
       db,
-      'SELECT p.id,p.alias,p.credits FROM people p JOIN memberships m ON m.person=p.id WHERE m.year=? AND p.consent=1',
+      'SELECT p.id,p.alias,p.credits FROM people p JOIN memberships m ON m.person=p.id WHERE m.year=? AND (p.consent=1 OR p.invited=1)',
       s.year
     ),
     one<{ n: number }>(db, 'SELECT count(*) n FROM snapshots WHERE year=? AND final=1', s.year),
@@ -104,8 +104,16 @@ export function publicVote(v: Vote, r: Results) {
     chance: v.winner === v.a ? v.probability : 1 - v.probability,
   }
 }
-export function activity(r: Results, view: string, me: Member) {
-  const names = [...new Set(r.votes.map((v) => r.aliases.get(v.voter) ?? 'Driver'))].sort()
+export function activity(r: Results, view: string, me: Member, memberVote = 0) {
+  // A vote already visible to the viewer can anchor their filter without
+  // persisting a name or depending on the order in which members join.
+  const firstVotes = new Map<string, number>()
+  for (const v of r.votes) {
+    const name = r.aliases.get(v.voter) ?? 'Driver'
+    if (!firstVotes.has(name)) firstVotes.set(name, v.id)
+    if (v.id === memberVote) view = name
+  }
+  const names = [...firstVotes.keys()].sort()
   const member = view || me.alias,
     group = r.votes.filter((v) => r.aliases.get(v.voter) === member)
   const both = [...new Set(group.flatMap((v) => [v.a, v.b]))]
@@ -131,6 +139,8 @@ export function activity(r: Results, view: string, me: Member) {
   }
   return {
     names,
+    filter: view,
+    memberVotes: names.map((n) => firstVotes.get(n)),
     member,
     picks,
     agree,
@@ -180,7 +190,7 @@ export async function detail(db: D1Database, s: Season, r: Results, id: string) 
     timeline,
     reactions: r.cat.rows
       .filter((x) => x.id === id)
-      .map((x) => x.reactions)
+      .map((x) => reactionGlyphs(x.reactions).join(' '))
       .filter(Boolean),
     votes: related.reverse().map((v) => publicVote(v, r)),
   }

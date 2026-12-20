@@ -54,4 +54,8 @@ This command validates input and writes an insert-only SQL file plus a `v1` dire
 
 ## Open only when ready
 
-Verify the organizer login with a consenting number. Members must agree to vote visibility. Enrollment starts private. **Admin → Open enrollment** allows new verified voters after permission for wider sharing is confirmed. Turning it off blocks new uninvited members while retaining existing memberships and their history. The switch does not retract already viewed photos. Never use live votes for testing.
+Verify the organizer login with a consenting number. Enrollment starts private. Set `requirePrivateConsent` in [competition.json](../config/competition.json) to `true` to require each invited voter to acknowledge vote visibility in the app. The supplied private deployment uses `false` because the group agreed separately. Use that setting only with prior permission. Bypassing this screen leaves each member’s acknowledgement record and optional contributor credit unchanged.
+
+**Admin → Open enrollment** allows new verified voters after permission for wider sharing is confirmed. Open enrollment always requires acknowledgement from voters who have not already given it in the app. Turning it off blocks new uninvited members while retaining existing memberships and their history. The switch does not retract already viewed photos. Never use live votes for testing.
+
+For an existing installation through migration 0004, back up the database and apply [0005](../migrations/0005.sql) once before rolling out the updated Worker. This creates the short-lived preview table and installs the new voting guard before retiring its predecessor. It leaves assignments, votes, identities and standings intact. Recheck the guard, event counts and latest rating receipts after migration. A fresh installation runs all numbered migrations in order.

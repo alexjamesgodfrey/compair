@@ -3,6 +3,7 @@ import { useState, useEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { XMarkIcon, ArrowRightIcon } from '@heroicons/react/16/solid'
 import { api, explain } from './session.ts'
+import type { Crops } from './crops.ts'
 import type { Score } from '../src/model.ts'
 import type { Catalog } from '../src/types.ts'
 export type Profile = {
@@ -11,6 +12,7 @@ export type Profile = {
   credits: boolean
   admin: boolean
   consent: boolean
+  requiresConsent: boolean
   count: number
   unlocked: boolean
   year: number
@@ -40,7 +42,7 @@ export type Board = {
 }
 export type Ballot = {
   id: string
-  entries: { id: string; shots: string[] }[]
+  entries: { id: string; shots: string[]; reactions: string[] }[]
   expires: number
   done?: boolean
 }
@@ -112,6 +114,7 @@ export function Photo({
   context = false,
   onReady,
   onFailure,
+  pool,
   loading = 'lazy',
 }: {
   id: string
@@ -119,6 +122,7 @@ export function Photo({
   context?: boolean
   onReady?: () => void
   onFailure?: () => void
+  pool?: Crops
   loading?: 'lazy' | 'eager'
 }) {
   const img = useRef<HTMLImageElement>(null),
@@ -126,7 +130,7 @@ export function Photo({
   ready.current = onReady
   const failure = useRef(onFailure)
   failure.current = onFailure
-  const [source, setSource] = useState(''),
+  const [source, setSource] = useState(() => pool?.ready(id) || ''),
     [failed, fail] = useState(false),
     [retry, reset] = useState(0)
   useEffect(() => {
@@ -134,7 +138,7 @@ export function Photo({
       url = '',
       observer: IntersectionObserver | undefined,
       timer = 0
-    setSource('')
+    setSource(pool?.ready(id) || '')
     fail(false)
     function unavailable() {
       if (!live) return
@@ -147,6 +151,11 @@ export function Photo({
     }
     async function load() {
       try {
+        if (pool) {
+          const src = await pool.load(id)
+          if (live) setSource(src)
+          return
+        }
         const res = await api('photo/' + id + '/' + (context ? 'context' : 'crop')),
           blob = await res.blob()
         if (live) {
@@ -176,7 +185,7 @@ export function Photo({
       observer?.disconnect()
       if (url) URL.revokeObjectURL(url)
     }
-  }, [id, context, retry, loading])
+  }, [id, context, retry, loading, pool])
   if (failed) return <span className="error">Image unavailable.</span>
   return (
     <img
@@ -184,11 +193,16 @@ export function Photo({
       alt={alt}
       className={source ? 'loaded' : 'loading'}
       src={source || undefined}
-      onLoad={() => {
-        if (source) ready.current?.()
+      onLoad={({ currentTarget: el }) => {
+        if (source) {
+          if (pool && el.naturalHeight)
+            el.parentElement?.style.setProperty('--ratio', String(el.naturalWidth / el.naturalHeight))
+          ready.current?.()
+        }
       }}
       onError={() => {
         if (source) {
+          pool?.discard(id)
           fail(true)
           failure.current?.()
         }

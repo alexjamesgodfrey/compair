@@ -2,7 +2,7 @@ import config from '../config/competition.ts'
 const settings = config.ranking
 const precision = 1 / settings.priorSD ** 2
 export const MODEL = 'bradley-terry-map/2',
-  POLICY = 'coverage-information/2',
+  POLICY = 'coverage-information/3',
   TOL = settings.tolerance
 export const factor = settings.scale / Math.LN10
 export const sigmoid = (x: number) => (x < 0 ? Math.exp(x) / (1 + Math.exp(x)) : 1 / (1 + Math.exp(-x)))

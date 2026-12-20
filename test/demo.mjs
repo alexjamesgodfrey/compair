@@ -27,7 +27,12 @@ for (const engine of [chromium, webkit]) {
   }
   const ready = () => page.locator('.choose:enabled').first().waitFor()
   const home = async () => {
-    await page.goto(origin)
+    if (page.url() === 'about:blank') await page.goto(origin)
+    else {
+      if (await button('Open menu').isVisible()) await button('Open menu').click()
+      else await page.locator('.alias').click()
+      await button('Sign out').click()
+    }
     await button('Try admin').waitFor()
   }
   try {
@@ -45,12 +50,16 @@ for (const engine of [chromium, webkit]) {
     assert.equal(await page.locator('.event').first().locator('.gain,.loss').count(), 2)
     await home()
     await button('Start voting').click()
-    await page.getByLabel(/I understand/).check()
-    await button('Start voting').click()
     await ready()
+    assert.equal(await page.getByLabel(/I understand/).count(), 0)
     await button('Choose first plate').click()
     await page.locator('.ratingFlash').first().waitFor()
     await ready()
+    const pair = await page.evaluate(() => history.state.compair.pair)
+    await page.reload()
+    await ready()
+    assert.equal(await page.evaluate(() => history.state.compair.pair), pair)
+    await page.getByText(/9 more choices/).waitFor()
     await button('Undo').click()
     await page.getByText(/10 more choices/).waitFor()
     await button('Expand second photo').click()

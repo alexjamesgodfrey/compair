@@ -5,6 +5,7 @@ export function validate(settings: typeof raw) {
   const valid = (ok: boolean, message: string) => {
     if (!ok) throw Error(message)
   }
+  valid(typeof settings.requirePrivateConsent === 'boolean', 'Choose the private consent policy.')
   valid(
     Number.isInteger(settings.year) && settings.year >= 2000 && settings.year <= 9999,
     'Invalid contest year.'

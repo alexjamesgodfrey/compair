@@ -24,6 +24,7 @@ import {
 } from './core.ts'
 import type { Identity } from './core.ts'
 import { ballot, countVotes, rebuild, respond, watermark } from './ledger.ts'
+import { ahead } from './upcoming.ts'
 import type { Env } from './types.ts'
 type StaticFile = { type: string; key: string }
 const files: Record<string, StaticFile> =
@@ -96,56 +97,140 @@ export async function api(
     requireThat(allowed, 403, 'This season is private. Use your invited number or contact the organizer.')
     return json({ ok: true })
   }
-  const user = await authenticate(env, request),
+  // Only the same-origin POST bootstrap can use Clerk's short-lived session
+  // cookie. The token goes through the same signature and identity checks.
+  let authRequest = request
+  if (route === 'resume' && post && !request.headers.has('authorization')) {
+    const session = request.headers.get('cookie')?.match(/(?:^|;\s*)__session=([A-Za-z0-9_.-]+)/)?.[1]
+    if (session) authRequest = new Request(request.url, { headers: { Authorization: 'Bearer ' + session } })
+  }
+  const user = await authenticate(env, authRequest),
     m = await enroll(env, s, user)
+  if (
+    route === 'resume' &&
+    post &&
+    body.pending &&
+    body.scope === m.id &&
+    typeof body.pending === 'string' &&
+    body.pending.length === 36
+  ) {
+    const confirmed = await one(
+      db,
+      "SELECT 1 FROM events WHERE year=? AND voter=? AND idem=? AND kind IN ('choice','skip','undo')",
+      y,
+      m.id,
+      body.pending
+    )
+    if (!confirmed) return json({ pending: true })
+  }
   const count = await countVotes(db, y, m.id),
-    unlocked = count >= config.unlock
-  const profile = async () => ({
-    alias: m.alias,
-    id: m.id,
-    consent: !!m.consent,
-    credits: !!m.credits,
-    admin: m.role === 'admin',
-    count,
-    year: y,
-    closes: s.closes,
-    closed: closed(s),
-    unlocked,
-    seasons: (
-      await many<{ year: number }>(
-        db,
-        'SELECT s.year FROM seasons s JOIN memberships ms ON ms.year=s.year AND ms.person=? ORDER BY s.year DESC',
-        m.id
-      )
-    ).map((x) => x.year),
-    last:
-      (
-        await one<{ aid: string }>(
-          db,
-          'SELECT aid FROM live_votes WHERE voter=? AND year=? ORDER BY id DESC LIMIT 1',
-          m.id,
-          y
-        )
-      )?.aid ?? null,
-    restricted: !!(await one(db, 'SELECT 1 FROM excluded WHERE year=? AND voter=?', y, m.id)),
-  })
+    unlocked = count >= config.unlock,
+    requiresConsent = !m.consent && (config.requirePrivateConsent || !!s.enrollment || !m.invited)
+  const profile = async () => {
+    const [seasons, last, restricted] = await db.batch<{ year: number; aid: string }>([
+      sql(db, 'SELECT year FROM memberships WHERE person=? ORDER BY year DESC', m.id),
+      sql(db, 'SELECT aid FROM live_votes WHERE voter=? AND year=? ORDER BY id DESC LIMIT 1', m.id, y),
+      sql(db, 'SELECT 1 FROM excluded WHERE year=? AND voter=?', y, m.id),
+    ])
+    return {
+      alias: m.alias,
+      id: m.id,
+      consent: !!m.consent,
+      requiresConsent,
+      credits: !!m.credits,
+      admin: m.role === 'admin',
+      count,
+      year: y,
+      closes: s.closes,
+      closed: closed(s),
+      unlocked,
+      seasons: seasons.results.map((x) => x.year),
+      last: last.results[0]?.aid ?? null,
+      restricted: restricted.results.length > 0,
+    }
+  }
   if (route === 'me' && !post) return json(await profile())
+  if (route === 'resume' && post) {
+    const me = await profile()
+    // Navigation is a hint, never evidence of identity, role or vote count.
+    const same = body.scope === me.id && body.year === y
+    let page =
+      same && ['Vote', 'Rankings', 'Activity', 'Admin', 'Account'].includes(body.page) ? body.page : 'Vote'
+    if ((page === 'Admin' && !me.admin) || (!me.unlocked && ['Rankings', 'Activity'].includes(page)))
+      page = 'Vote'
+    if (me.closed && me.unlocked && page === 'Vote') page = 'Rankings'
+    if (requiresConsent) page = 'Account'
+    const base = { me, page, now: Date.now() }
+    if (page === 'Vote' && !me.closed && !me.restricted) {
+      // A reload during the last receipt must land on the completed round.
+      if (count && count % config.unlock === 0 && (!same || body.continued !== me.last))
+        return json({ ...base, round: true })
+      await budget(db, 'ballot:' + m.id, 100, 60000)
+      const current = await ballot(db, s, m)
+      const crops: Record<string, string> = {}
+      if (current.entries)
+        await Promise.all(
+          current.entries.map(async (e) => {
+            const id = e.shots[0]
+            try {
+              const obj = await env.MEDIA.get('v1/' + id + '.webp')
+              if (obj && !(obj.size > 512 * 1024)) {
+                const bytes = new Uint8Array(await new Response(obj.body).arrayBuffer())
+                if (bytes.toBase64) crops[id] = bytes.toBase64()
+                else {
+                  let raw = ''
+                  for (let i = 0; i < bytes.length; i += 8192)
+                    raw += String.fromCharCode(...bytes.subarray(i, i + 8192))
+                  crops[id] = btoa(raw)
+                }
+              }
+            } catch {
+              // Fall back to the ordinary authorized image request.
+            }
+          })
+        )
+      return json({ ...base, ballot: current, crops })
+    }
+    if (me.unlocked && !requiresConsent && ['Rankings', 'Activity', 'Admin'].includes(page)) {
+      const r = await results(db, s)
+      const board = publicBoard(r)
+      const selected =
+        same && typeof body.detail === 'string' && Object.hasOwn(board.cards, body.detail) && page !== 'Admin'
+          ? body.detail
+          : ''
+      return json({
+        ...base,
+        board,
+        activity: page === 'Activity' ? activity(r, '', m, Number(body.memberVote)) : undefined,
+        detail: selected ? await detail(db, s, r, selected) : undefined,
+      })
+    }
+    return json(base)
+  }
   if (route === 'profile' && post) {
     requireThat(
-      body.consent === true && typeof body.credits === 'boolean',
+      (!requiresConsent || body.consent === true) && typeof body.credits === 'boolean',
       400,
       'Acknowledge how voting activity is shared.'
     )
     requireThat(!Object.hasOwn(body, 'alias'), 400, 'Your display name is managed by the organizer.')
-    await sql(
-      db,
-      'UPDATE people SET consent=1,credits=?,joined=coalesce(joined,unixepoch()*1000) WHERE id=?',
-      Number(body.credits),
-      m.id
-    ).run()
+    if (requiresConsent) {
+      await sql(
+        db,
+        'UPDATE people SET consent=1,credits=?,joined=coalesce(joined,unixepoch()*1000) WHERE id=?',
+        Number(body.credits),
+        m.id
+      ).run()
+    } else {
+      await sql(db, 'UPDATE people SET credits=? WHERE id=?', Number(body.credits), m.id).run()
+    }
     return json({ ok: true })
   }
-  requireThat(m.consent, 403, 'Acknowledge vote visibility first.')
+  requireThat(!requiresConsent, 403, 'Acknowledge vote visibility first.')
+  if (route === 'ahead' && post) {
+    await budget(db, 'ahead:' + m.id, 100, 60000)
+    return json(await ahead(db, s, m, body.aid))
+  }
   if (route === 'ballot' && post) {
     await budget(db, 'ballot:' + m.id, 100, 60000)
     return json(await ballot(db, s, m))
@@ -183,12 +268,22 @@ export async function api(
     )
     const found = await one(
       db,
-      `SELECT 1 FROM shots t JOIN entries e ON e.id=t.entry WHERE e.year=? AND e.live=1 AND t.approved=1 AND t.id=? AND (? OR EXISTS(SELECT 1 FROM holds h WHERE h.year=e.year AND h.voter=? AND e.id IN(h.lo,h.hi) AND h.expires>? AND EXISTS(SELECT 1 FROM seasons z WHERE z.year=e.year AND z.active=1 AND z.closes>?) AND NOT EXISTS(SELECT 1 FROM excluded x WHERE x.year=e.year AND x.voter=h.voter)))`,
+      `SELECT 1 FROM shots t JOIN entries e ON e.id=t.entry WHERE e.year=? AND e.live=1 AND t.approved=1 AND t.id=?
+      AND (? OR EXISTS(SELECT 1 FROM holds h WHERE h.year=e.year AND h.voter=? AND h.expires>?
+        AND EXISTS(SELECT 1 FROM seasons z WHERE z.year=e.year AND z.active=1 AND z.closes>?)
+        AND NOT EXISTS(SELECT 1 FROM excluded x WHERE x.year=e.year AND x.voter=h.voter)
+        AND (e.id IN(h.lo,h.hi) OR (
+          ? AND t.id=(SELECT id FROM shots WHERE entry=e.id AND approved=1 ORDER BY ordinal,id LIMIT 1)
+          AND EXISTS(SELECT 1 FROM upcoming q WHERE q.year=h.year AND q.voter=h.voter AND q.expires>? AND e.id IN(q.lo,q.hi))
+          AND NOT EXISTS(SELECT 1 FROM shots sh JOIN uploads u ON sh.upload=u.id WHERE sh.entry=e.id AND u.owner=h.voter)
+        ))))`,
       y,
       id,
       Number(unlocked),
       m.id,
       Date.now(),
+      Date.now(),
+      Number(variant === 'crop'),
       Date.now()
     )
     requireThat(found, 404, 'Image unavailable.')
@@ -282,7 +377,9 @@ export default {
     }
     const now = Date.now()
     await db.batch(
-      ['holds', 'limits', 'signals'].map((t) => sql(db, 'DELETE FROM ' + t + ' WHERE expires<=?', now))
+      ['holds', 'upcoming', 'limits', 'signals'].map((t) =>
+        sql(db, 'DELETE FROM ' + t + ' WHERE expires<=?', now)
+      )
     )
     if (event.cron === '15 3 * * *') await backup(env)
   },

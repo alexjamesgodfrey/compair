@@ -110,6 +110,20 @@ export type Identity = { sub: string; phone: string }
 export async function enroll(env: Env, season: Season, user: Identity) {
   const db = env.DB,
     hash = await phoneHash(env, user.phone)
+  // Existing sessions take one round trip for all three membership checks,
+  // including on a parallel set of image requests. Never cache a permission.
+  const active = await one<Member>(
+    db,
+    `SELECT p.* FROM identities i
+    JOIN people p ON p.id=i.person
+    JOIN clerk_accounts c ON c.person=p.id AND c.sub=?
+    JOIN memberships m ON m.person=p.id AND m.year=?
+    WHERE i.hash=? AND i.disabled=0`,
+    user.sub,
+    season.year,
+    hash
+  )
+  if (active) return active
   let person = await who(db, hash)
   const existing = await one<{ person: string }>(
     db,

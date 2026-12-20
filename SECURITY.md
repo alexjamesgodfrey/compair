@@ -12,6 +12,8 @@ Votes become visible by display name after the configured threshold. Network sig
 
 Only public artwork belongs on the landing page. Any optional deployment-specific background can be fetched by anyone before login. Use a separately approved flattened asset. The demo and staging use only the fictional image. Individual crops, contexts, sender records, backups and exports are never static public assets.
 
+The signed-in bootstrap accepts a Clerk session cookie only on a same-origin JSON POST. It verifies the token, membership, role and vote threshold before returning private data with `Cache-Control: private, no-store`. Browser history carries navigation hints such as the selected view, search and scroll position. The server never trusts a hint to grant access. The production client holds decoded previews in memory only. A locked voter can retrieve the first crop of each queued entry while their current ballot is active. Viewing context still requires the current ballot or unlocked results. The standalone demo alone saves its fictional SQLite database in per-tab session storage.
+
 ## Release safety
 
 Keep account settings, API tokens, export files, backups and Alchemy state in restricted locations. Use separate environment credentials. Settings and IDs in the deployment preset are public. A Clerk publishable key can be used by a browser. A Clerk secret key must stay on the server.

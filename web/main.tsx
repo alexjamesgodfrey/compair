@@ -1,6 +1,8 @@
 import config from '../config/competition.ts'
 import { createRoot } from 'react-dom/client'
-import { useEffect, useState, useRef } from 'react'
+import { useEffect, useLayoutEffect, useState, useRef } from 'react'
+import { clearPosition, position, remember, visit, watchPosition } from './navigation.ts'
+import type { Page } from './navigation.ts'
 import { Bars3Icon, XMarkIcon, LockClosedIcon, ArrowLeftIcon } from '@heroicons/react/16/solid'
 import { parsePhoneNumberFromString } from 'libphonenumber-js/min'
 import {
@@ -9,16 +11,18 @@ import {
   explain,
   send,
   signOut,
-  token,
+  resume,
+  returning,
   chooseSeason,
   selectDemo,
   demo,
 } from './session.ts'
 import { PrivacyNote, ErrorLine, Primary, useAction, deadline } from './common.tsx'
-import type { Profile, Board } from './common.tsx'
+import type { Profile, Board, Ballot } from './common.tsx'
 import { HeroPlate } from './HeroPlate.tsx'
 import { Vote } from './Vote.tsx'
 import { Rankings, Activity, Detail } from './Results.tsx'
+import type { ActivityData, DetailData } from './Results.tsx'
 import { Admin } from './Admin.tsx'
 import './style.css'
 import './entrance.css'
@@ -69,7 +73,20 @@ function Countdown({ end, offset }: { end: number; offset: number }) {
     </time>
   )
 }
-type Page = 'Vote' | 'Rankings' | 'Activity' | 'Account' | 'Admin'
+type Boot = {
+  me: Profile
+  page: Page
+  now: number
+  board?: Board
+  activity?: ActivityData
+  detail?: DetailData
+  ballot?: Ballot
+  crops?: Record<string, string>
+  round?: boolean
+  unconfirmed?: boolean
+}
+const opening = resume<Boot>()
+opening.catch(() => {})
 function DemoLogin({ start }: { start: (member: number) => Promise<void> }) {
   const { run, busy, error } = useAction()
   return (
@@ -79,7 +96,7 @@ function DemoLogin({ start }: { start: (member: number) => Promise<void> }) {
         <div className="introText">
           <div className="eyebrow">Compair demo</div>
           <h1>{config.headline}</h1>
-          <p>Try a sample contest. All votes and plates are fictional. Reload to start over.</p>
+          <p>All plates and votes are fictional. Sign out to start over.</p>
         </div>
         <div className="demoButtons">
           {[
@@ -242,7 +259,7 @@ function Account({ me, save }: { me: Profile; save: (profile: Profile) => void }
   const { busy, error, run } = useAction()
   return (
     <section className="account">
-      <h1>{me.consent ? 'Your account' : 'Before you vote'}</h1>
+      <h1>{me.requiresConsent ? 'Before you vote' : 'Your account'}</h1>
       <div className="fixedName">
         <span className="sub">Display name</span>
         <strong>{me.alias}</strong>
@@ -260,14 +277,14 @@ function Account({ me, save }: { me: Profile; save: (profile: Profile) => void }
           <input type="checkbox" checked={credits} onChange={(e) => credit(e.target.checked)} />
           Credit my plates in contributor standings.
         </label>
-        {!me.consent && (
+        {me.requiresConsent && (
           <label className="check">
             <input type="checkbox" checked={consent} required onChange={(e) => agree(e.target.checked)} />I
             understand that voters who unlock rankings can see my name and choices.
           </label>
         )}
         <ErrorLine message={error} />
-        <Primary busy={busy} text={me.consent ? 'Save changes' : 'Start voting'} />
+        <Primary busy={busy} text={me.requiresConsent ? 'Start voting' : 'Save changes'} />
       </form>
       <details className="privacyNote">
         <summary>Privacy and fair play</summary>
@@ -280,6 +297,26 @@ function Account({ me, save }: { me: Profile; save: (profile: Profile) => void }
   )
 }
 function App() {
+  useLayoutEffect(() => {
+    const viewport = window.visualViewport
+    const fit = () => {
+      if (viewport && viewport.scale !== 1) return
+      const height = Math.floor(viewport?.height || window.innerHeight)
+      document.documentElement.style.setProperty('--visible-height', height + 'px')
+    }
+    fit()
+    window.addEventListener('resize', fit)
+    window.addEventListener('pageshow', fit)
+    viewport?.addEventListener('resize', fit)
+    return () => {
+      window.removeEventListener('resize', fit)
+      window.removeEventListener('pageshow', fit)
+      viewport?.removeEventListener('resize', fit)
+    }
+  }, [])
+  const initial = useRef<Boot | null>(null)
+  const restoreScroll = useRef<ReturnType<typeof position> | null>(null)
+  const [bootFailed, failed] = useState(false)
   const [info, setInfo] = useState<Info>({
     year: config.year,
     open: false,
@@ -298,6 +335,9 @@ function App() {
     [offline, connect] = useState(!navigator.onLine)
   const go = (p: Page) => {
     if ((p === 'Activity' || p === 'Rankings') && !me?.unlocked) return
+    initial.current = null
+    if (me && page !== p) visit(me.id, me.year, p)
+    else remember({ detail: undefined, shot: undefined, expanded: false, dialog: 0, scroll: 0 })
     open('')
     toggle(false)
     view(p)
@@ -307,12 +347,33 @@ function App() {
   async function sync() {
     const m = await call<Profile>('me')
     setMe(m)
-    if (!m.consent) view('Account')
+    if (m.requiresConsent) view('Account')
     else if (m.closed && m.unlocked) view('Rankings')
     else if (!m.unlocked) view((p) => (['Rankings', 'Activity'].includes(p) ? 'Vote' : p))
   }
+  useLayoutEffect(() => {
+    if (!me) return
+    const saved = position()
+    if (saved.scope !== me.id || saved.year !== me.year || saved.page !== page) visit(me.id, me.year, page)
+    if (restoreScroll.current) {
+      const at = restoreScroll.current
+      restoreScroll.current = null
+      window.scrollTo(0, at.scroll || 0)
+      if (at.dialog)
+        requestAnimationFrame(() => document.querySelector('dialog[open]')?.scrollTo(0, at.dialog!))
+    }
+  }, [me, page])
+  useEffect(watchPosition, [])
+  function selectDetail(id: string) {
+    initial.current = null
+    remember({ detail: id, expanded: false, shot: 0, dialog: 0, detailCount: 30 })
+    open(id)
+  }
   useEffect(() => {
     const expire = () => {
+      clearPosition()
+      initial.current = null
+      failed(false)
       chooseSeason(0)
       toggle(false)
       setMe(undefined)
@@ -322,6 +383,15 @@ function App() {
       fail('Your session has expired. Please sign in again.')
     }
     const online = () => connect(!navigator.onLine)
+    const gate = () => {
+      initial.current = null
+      open('')
+      load(undefined)
+      toggle(false)
+      setMe((m) => (m ? { ...m, requiresConsent: true, consent: false } : m))
+      view('Account')
+      window.scrollTo(0, 0)
+    }
     const closeMenu = (e: Event) => {
       if (e instanceof KeyboardEvent) {
         if (e.key === 'Escape') toggle(false)
@@ -330,22 +400,49 @@ function App() {
     document.addEventListener('keydown', closeMenu)
     document.addEventListener('pointerdown', closeMenu)
     window.addEventListener('expired', expire)
+    window.addEventListener('consent-required', gate)
     window.addEventListener('offline', online)
     window.addEventListener('online', online)
-    call<Info>('info', undefined, false)
-      .then((i) => {
-        setInfo(i)
-        if (i.now) clock(i.now - Date.now())
+    if (!returning)
+      call<Info>('info', undefined, false)
+        .then((i) => {
+          setInfo(i)
+          if (i.now) clock(i.now - Date.now())
+        })
+        .catch(() => {})
+    opening
+      .then((data) => {
+        if (!data) {
+          clearPosition()
+          chooseSeason(0)
+          if (returning)
+            call<Info>('info', undefined, false)
+              .then(setInfo)
+              .catch(() => {})
+          return
+        }
+        const saved = position()
+        if (saved.scope === data.me.id && saved.year === data.me.year && saved.page === data.page)
+          restoreScroll.current = saved
+        else visit(data.me.id, data.me.year, data.page)
+        initial.current = data
+        if (data.unconfirmed) fail('The last action could not be confirmed. Your saved choices are shown.')
+        clock(data.now - Date.now())
+        view(data.page)
+        setMe(data.me)
+        load(data.board)
+        open(data.detail?.entry.id || '')
       })
-      .catch(() => {})
-    token()
-      .then((t) => (t ? sync() : undefined))
-      .catch((e) => fail(explain(e)))
+      .catch((e) => {
+        fail(explain(e))
+        failed(returning && e.status !== 401 && e.status !== 403)
+      })
       .finally(() => loading(false))
     return () => {
       document.removeEventListener('keydown', closeMenu)
       document.removeEventListener('pointerdown', closeMenu)
       window.removeEventListener('expired', expire)
+      window.removeEventListener('consent-required', gate)
       window.removeEventListener('offline', online)
       window.removeEventListener('online', online)
     }
@@ -365,7 +462,7 @@ function App() {
     }
     let live = true,
       running = false,
-      version = ''
+      version = !refresh ? initial.current?.board?.snapshot || '' : ''
     async function update() {
       if (document.hidden || running) return
       running = true
@@ -393,7 +490,7 @@ function App() {
         running = false
       }
     }
-    update()
+    if (!version) update()
     const id = setInterval(update, 12000)
     document.addEventListener('visibilitychange', update)
     return () => {
@@ -402,7 +499,7 @@ function App() {
       document.removeEventListener('visibilitychange', update)
     }
   }, [me?.unlocked, me?.year, page, refresh])
-  const nav = me && me.consent && (
+  const nav = me && !me.requiresConsent && (
     <>
       {(['Vote', 'Rankings', 'Activity'] as Page[]).map((p) => (
         <button
@@ -421,15 +518,16 @@ function App() {
       )}
     </>
   )
-  const account = me && me.consent && (
+  const account = me && !me.requiresConsent && (
     <button title="Account" className="alias" onClick={() => go('Account')}>
       {me.alias}
     </button>
   )
-  const logged = me?.consent
+  const logged = me && !me.requiresConsent
+  const resuming = !me && ((returning && waiting) || bootFailed)
   return (
     <>
-      {!me && (
+      {!me && !resuming && (
         <div className="plateBackdrop" aria-hidden="true">
           <div className="plateTracks" />
         </div>
@@ -469,7 +567,22 @@ function App() {
           You’re offline. Reconnect to continue.
         </div>
       )}
-      {!me ? (
+      {resuming ? (
+        <main className="resume shell" aria-busy={!bootFailed}>
+          {bootFailed ? (
+            <div className="center">
+              <ErrorLine message={error} />
+              <button className="secondary" onClick={() => location.reload()}>
+                Retry
+              </button>
+            </div>
+          ) : (
+            <span className="sr-only" role="status">
+              Resuming…
+            </span>
+          )}
+        </main>
+      ) : !me ? (
         demo ? (
           <DemoLogin
             start={async (n) => {
@@ -508,7 +621,13 @@ function App() {
               }}
             />
           ) : page === 'Vote' ? (
-            <Vote me={me} update={setMe} board={() => go('Rankings')} />
+            <Vote
+              key={me.id + me.year}
+              me={me}
+              update={setMe}
+              board={() => go('Rankings')}
+              initial={initial.current}
+            />
           ) : page === 'Admin' ? (
             <Admin me={me} board={board} refresh={() => bump((n) => n + 1)} />
           ) : !board ? (
@@ -516,12 +635,19 @@ function App() {
               Updating results…
             </div>
           ) : page === 'Rankings' ? (
-            <Rankings data={board} open={open} />
+            <Rankings data={board} open={selectDetail} />
           ) : (
-            <Activity data={board} open={open} me={me} />
+            <Activity data={board} open={selectDetail} me={me} initial={initial.current?.activity} />
           )}
-          {board && detail && (
-            <Detail key={detail} data={board} id={detail} open={open} close={() => open('')} />
+          {board && detail && board.cards[detail] && (
+            <Detail
+              key={detail}
+              data={board}
+              id={detail}
+              open={selectDetail}
+              close={() => selectDetail('')}
+              initial={initial.current?.detail}
+            />
           )}
         </main>
       )}
@@ -533,6 +659,7 @@ function App() {
               value={me.year}
               onChange={(e) => {
                 chooseSeason(+e.target.value)
+                clearPosition()
                 load(undefined)
                 go('Vote')
                 sync().catch((e) => fail(explain(e)))

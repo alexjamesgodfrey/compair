@@ -1,5 +1,6 @@
 import config from '../config/competition.ts'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
+import { position, remember } from './navigation.ts'
 import {
   ArrowDownTrayIcon,
   ChevronRightIcon,
@@ -16,9 +17,10 @@ type Data = { data: Board; open: Select }
 const number = (x: number) => Math.round(x).toLocaleString('en-US')
 const percent = (p: number) => Math.round(100 * p) + '%'
 export function Rankings({ data: d, open }: Data) {
-  const [filter, set] = useState(''),
-    [more, expand] = useState(false),
-    [tab, change] = useState('All plates')
+  const [filter, set] = useState(() => position().search || ''),
+    [more, expand] = useState(() => !!position().all),
+    [tab, change] = useState(() => position().tab || 'All plates')
+  useEffect(() => remember({ search: filter, all: more, tab }), [filter, more, tab])
   const scored = d.scores.filter((r) => r.games),
     top = scored.slice(0, 10)
   const list = (tab === 'Most divisive' ? d.divisive : d.scores).filter((x) =>
@@ -212,7 +214,8 @@ function MathNote({ data: d }: { data: Board }) {
   )
 }
 export function Feed({ events, data, open }: { events: PublicVote[] } & Data) {
-  const [count, limit] = useState(30)
+  const field = position().detail ? 'detailCount' : 'listCount'
+  const [count, limit] = useState(() => position()[field] || 30)
   return (
     <div>
       {events.slice(0, count).map((v) => (
@@ -245,15 +248,23 @@ export function Feed({ events, data, open }: { events: PublicVote[] } & Data) {
       ))}
       {!events.length && <p className="empty">No choices yet.</p>}
       {events.length > count && (
-        <button className="secondary more" onClick={() => limit(count + 50)}>
+        <button
+          className="secondary more"
+          onClick={() => {
+            limit(count + 50)
+            remember({ [field]: count + 50 })
+          }}
+        >
           Load more
         </button>
       )}
     </div>
   )
 }
-type ActivityData = {
+export type ActivityData = {
   names: string[]
+  filter: string
+  memberVotes: number[]
   member: string
   count: number
   agree: number
@@ -261,11 +272,16 @@ type ActivityData = {
   picks: { id: string; tier: number; wins: number; games: number }[]
   events: PublicVote[]
 }
-export function Activity({ data, open, me }: Data & { me: Profile }) {
-  const [member, set] = useState(''),
-    [result, show] = useState<ActivityData>(),
+export function Activity({ data, open, me, initial }: Data & { me: Profile; initial?: ActivityData }) {
+  const first = useRef(!!initial)
+  const [member, set] = useState(initial?.filter || ''),
+    [result, show] = useState<ActivityData | undefined>(initial),
     [error, fail] = useState('')
   useEffect(() => {
+    if (first.current) {
+      first.current = false
+      return
+    }
     let live = true
     fail('')
     call<ActivityData>('activity', { member })
@@ -286,7 +302,14 @@ export function Activity({ data, open, me }: Data & { me: Profile }) {
     <section className="results">
       <div className="titleRow">
         <h1>Activity</h1>
-        <select aria-label="Filter by member" value={member} onChange={(e) => set(e.target.value)}>
+        <select
+          aria-label="Filter by member"
+          value={member}
+          onChange={(e) => {
+            remember({ memberVote: a.memberVotes[e.target.selectedIndex - 1], listCount: 30 })
+            set(e.target.value)
+          }}
+        >
           <option value="">Everyone</option>
           {a.names.map((n) => (
             <option key={n} value={n}>
@@ -325,7 +348,7 @@ export function Activity({ data, open, me }: Data & { me: Profile }) {
     </section>
   )
 }
-type DetailData = {
+export type DetailData = {
   entry: Score
   opponents: { id: string; chance: number; wins: number; games: number }[]
   history: { at: number; score: number; id: string; cutoff: number }[]
@@ -333,13 +356,25 @@ type DetailData = {
   timeline: { shot: number; at: number; action: 'add' | 'remove'; emoji: string }[]
   votes: PublicVote[]
 }
-export function Detail({ id, data: d, open, close }: Data & { id: string; close: () => void }) {
-  const [result, show] = useState<DetailData>(),
-    [context, set] = useState(false),
+export function Detail({
+  id,
+  data: d,
+  open,
+  close,
+  initial,
+}: Data & { id: string; close: () => void; initial?: DetailData }) {
+  const first = useRef(!!initial)
+  const [result, show] = useState<DetailData | undefined>(initial),
+    [context, set] = useState(() => !!position().expanded),
     [error, fail] = useState(''),
-    [shot, changeShot] = useState(0)
+    [shot, changeShot] = useState(() => Math.min(position().shot || 0, d.cards[id].shots.length - 1))
+  useEffect(() => remember({ shot, expanded: context }), [shot, context])
   const { run, busy, error: cardError } = useAction()
   useEffect(() => {
+    if (first.current) {
+      first.current = false
+      return
+    }
     let live = true
     show(undefined)
     fail('')
