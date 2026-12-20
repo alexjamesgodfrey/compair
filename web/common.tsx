@@ -15,6 +15,7 @@ export type Profile = {
   alias: string
   credits: boolean
   admin: boolean
+  reader: boolean
   consent: boolean
   requiresConsent: boolean
   count: number

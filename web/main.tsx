@@ -24,6 +24,7 @@ import { Vote } from './Vote.tsx'
 import { Rankings, Activity, Detail } from './Results.tsx'
 import type { ActivityData, DetailData } from './Results.tsx'
 import { Admin } from './Admin.tsx'
+import { Records } from './Records.tsx'
 import './style.css'
 import './voting.css'
 import { MemberName, AvatarEditor } from './Avatar.tsx'
@@ -357,7 +358,8 @@ function App() {
   const [refresh, bump] = useState(0),
     [offline, connect] = useState(!navigator.onLine)
   const go = (p: Page) => {
-    if ((p === 'Activity' || p === 'Rankings') && !me?.unlocked) return
+    if ((p === 'Activity' || p === 'Rankings' || p === 'Records') && !me?.unlocked) return
+    if (p === 'Records' && !me?.reader) return
     initial.current = null
     if (me && page !== p) visit(me.id, me.year, p)
     else remember({ detail: undefined, shot: undefined, dialog: 0, scroll: 0 })
@@ -372,7 +374,12 @@ function App() {
     setMe(m)
     if (m.requiresConsent) view('Account')
     else if (m.closed && m.unlocked) view('Rankings')
-    else if (!m.unlocked) view((p) => (['Rankings', 'Activity'].includes(p) ? 'Vote' : p))
+    else
+      view((p) =>
+        (p === 'Records' && !m.reader) || (!m.unlocked && ['Rankings', 'Activity', 'Records'].includes(p))
+          ? 'Vote'
+          : p
+      )
   }
   useLayoutEffect(() => {
     if (!me) return
@@ -479,7 +486,7 @@ function App() {
     return () => clearTimeout(t)
   }, [me, offset])
   useEffect(() => {
-    if (!me?.unlocked || !['Rankings', 'Activity', 'Admin'].includes(page)) {
+    if (!me?.unlocked || !['Rankings', 'Activity', 'Admin', 'Records'].includes(page)) {
       if (!me?.unlocked) load(undefined)
       return
     }
@@ -536,6 +543,11 @@ function App() {
           {p}
         </button>
       ))}
+      {me.reader && me.unlocked && (
+        <button aria-current={page === 'Records' ? 'page' : undefined} onClick={() => go('Records')}>
+          Records
+        </button>
+      )}
       {me.admin && (
         <button aria-current={page === 'Admin' ? 'page' : undefined} onClick={() => go('Admin')}>
           Admin
@@ -654,7 +666,9 @@ function App() {
               board={() => go('Rankings')}
               initial={initial.current}
             />
-          ) : page === 'Admin' ? (
+          ) : page === 'Records' && me.reader && me.unlocked ? (
+            <Records key={me.id + me.year} me={me} board={board} />
+          ) : page === 'Admin' && me.admin ? (
             <Admin me={me} board={board} refresh={() => bump((n) => n + 1)} />
           ) : !board ? (
             <div className="center empty" role="status">

@@ -1,11 +1,11 @@
 import config from '../config/competition.ts'
 import { useEffect, useState } from 'react'
-import { call, download, demo } from './session.ts'
+import { call, demo } from './session.ts'
 import { ErrorLine, Primary, useAction, when } from './common.tsx'
 import type { Board, Profile } from './common.tsx'
 import type { Score } from '../src/model.ts'
 import { MemberName } from './Avatar.tsx'
-import type { Pictures } from './Avatar.tsx'
+import { Reports, AccessLog } from './Records.tsx'
 import type { Avatar } from '../src/avatar.ts'
 type Voter = {
   found: boolean
@@ -33,20 +33,7 @@ export function Admin({ me, board, refresh }: { me: Profile; board?: Board; refr
     [people, choose] = useState<Voter[]>([]),
     [preview, simulate] = useState<Preview>(),
     [notice, say] = useState(''),
-    [signals, flag] = useState<any[]>([]),
-    [versions, history] = useState<{
-      revisions: {
-        id: string
-        created: number
-        names: string[]
-        kind: string
-        reason: string
-        version: string
-        actor_alias: string | null
-      }[]
-      avatars: Pictures
-    }>(),
-    [revision, inspect] = useState<any>()
+    [reportsKey, resetReports] = useState(0)
   const { run, error, busy, setError } = useAction()
   const load = async () => set(await manage('settings'))
   useEffect(() => {
@@ -66,9 +53,7 @@ export function Admin({ me, board, refresh }: { me: Profile; board?: Board; refr
     why('')
     simulate(undefined)
     choose([])
-    history(undefined)
-    flag([])
-    inspect(undefined)
+    resetReports((n) => n + 1)
     await load()
     refresh()
   }
@@ -329,100 +314,11 @@ export function Admin({ me, board, refresh }: { me: Profile; board?: Board; refr
       )}
       <h2>Integrity and exports</h2>
       {me.unlocked ? (
-        <>
-          <p>Signals prompt review. They never remove votes.</p>
-          <div className="actions">
-            <button
-              className="secondary"
-              disabled={busy}
-              onClick={() => run(async () => flag(await manage('signals')))}
-            >
-              Review signals
-            </button>
-            <button className="secondary" onClick={() => run(async () => history(await manage('revisions')))}>
-              Audit revisions
-            </button>
-            {['csv', 'json'].map((f) => (
-              <button
-                key={f}
-                className="secondary"
-                disabled={busy}
-                onClick={() => run(() => download('admin/export', f))}
-              >
-                Export {f.toUpperCase()}
-              </button>
-            ))}
-          </div>
-          {signals.map((r) => (
-            <div key={r.id} className="audit">
-              <strong>
-                <MemberName name={r.alias} picture={r.avatar} />
-              </strong>
-              <div>
-                {Math.round(r.influence.maxPoints)} pt max change
-                <details>
-                  <summary>Podium without voter</summary>
-                  {r.influence.podium.map((id: string) => (
-                    <p key={id}>{label(id)}</p>
-                  ))}
-                </details>
-              </div>
-              <div>
-                {r.notes.join(' · ') || 'No flags'} · {r.peers} shared network peers
-              </div>
-            </div>
-          ))}
-          {versions?.revisions.map((v) => (
-            <button
-              key={v.id}
-              className="simpleRow revision"
-              onClick={() => run(async () => inspect(await manage('revision', { id: v.id })))}
-            >
-              <div>{when(v.created)}</div>
-              <div className="revisionNames">
-                {v.names.map((name) => (
-                  <MemberName key={name} name={name} picture={versions.avatars[name]} />
-                ))}
-                {v.kind || 'Final'}
-              </div>
-              <div>
-                {v.reason || v.version}
-                {v.actor_alias && (
-                  <>
-                    {' '}
-                    · <MemberName name={v.actor_alias} picture={versions.avatars[v.actor_alias]} />
-                  </>
-                )}
-              </div>
-            </button>
-          ))}
-          {revision && (
-            <details open>
-              <summary>Snapshot through event {revision.cutoff}</summary>
-              <p className="mono">
-                {revision.version} · {revision.id} · Previous {revision.previous || 'none'}
-              </p>
-              {(JSON.parse(revision.scores) as Score[]).map((r) => (
-                <p key={r.id}>
-                  #{r.rank || '—'} {label(r.id)} · {r.score.toFixed(2)}
-                </p>
-              ))}
-            </details>
-          )}
-        </>
+        <Reports key={reportsKey} board={board} prefix="admin" />
       ) : (
         <p>{config.unlock} active choices unlock voting history, reviews and exports.</p>
       )}
-      <details>
-        <summary>Access log</summary>
-        {settings?.audit.map((e, i) => (
-          <div key={i} className="audit">
-            <div>{when(e.at)}</div>
-            <strong>{e.action}</strong>
-            <div>{e.reason}</div>
-          </div>
-        ))}
-      </details>
+      <AccessLog audit={settings?.audit ?? []} />
     </section>
   )
 }

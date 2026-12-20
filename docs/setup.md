@@ -66,4 +66,25 @@ Verify the organizer login with a consenting number. Enrollment starts private. 
 
 **Admin → Open enrollment** allows new verified voters after permission for wider sharing is confirmed. Open enrollment always requires acknowledgement from voters who have not already given it in the app. Turning it off blocks new uninvited members while retaining existing memberships and their history. The switch does not retract already viewed photos. Never use live votes for testing.
 
-For an existing installation, back up D1 and record a Time Travel bookmark. Apply missing numbered migrations once in order. [0005](../migrations/0005.sql) adds previews. [0006](../migrations/0006.sql) adds draws, exact undo, avatars and the empty original media allowlist. [0007](../migrations/0007.sql) allows voting on your own entries, including draws, undo and restoration. Apply it before releasing the updated Worker. It creates the new replay view and guards before retiring the superseded triggers. The old view remains available during the rollout. Check integrity, foreign keys, historical event fields, receipts and active vote counts before updating the Worker. Preserve existing media, memberships, entries and votes. Never re-run the initial seed against a live contest.
+For an existing installation, back up D1 and record a Time Travel bookmark. Apply missing numbered migrations once in order. [0005](../migrations/0005.sql) adds previews. [0006](../migrations/0006.sql) adds draws, exact undo, avatars and the empty original media allowlist. [0007](../migrations/0007.sql) allows voting on your own entries, including draws, undo and restoration. Apply it before releasing the updated Worker. It creates the new replay view and guards before retiring the superseded triggers. The old view remains available during the rollout. Check integrity, foreign keys, historical event fields, receipts and active vote counts before updating the Worker. Preserve existing media, memberships, entries and votes. [0008](../migrations/0008.sql) creates an empty report access table. Apply it before releasing the Records view. Existing members receive no new rights by default. Never re-run the initial seed against a live contest.
+
+
+## Read-only season records
+
+To allow one original member to inspect private contest data, verify the member and their existing sign-in with the organizer first. Use the owner’s private D1 connection. Bind the season, opaque person ID, verified Clerk account ID and current phone identity hash as query parameters. Review the match privately and confirm exactly one row changed. Do not paste actual parameters into git or logs.
+
+```sql
+INSERT INTO record_readers(year,person,account,identity_hash)
+SELECT m.year,p.id,c.sub,i.hash FROM people p
+JOIN memberships m ON m.person=p.id
+JOIN original_members o ON o.year=m.year AND o.person=m.person
+JOIN identities i ON i.person=p.id AND i.disabled=0
+JOIN clerk_accounts c ON c.person=p.id
+WHERE p.role='member' AND p.invited=1
+  AND m.year=? AND p.id=? AND c.sub=? AND i.hash=?
+  AND NOT EXISTS (SELECT 1 FROM excluded e WHERE e.year=m.year AND e.voter=p.id);
+```
+
+Record the grant in the organizer audit log without contact details. The member signs in normally and opens **Records** after the usual standings unlock. They can inspect the season roster, voting histories, signals, audit log, revisions and CSV or JSON exports. Treat downloaded files as private. The role has no phone search or organizer commands.
+
+To withdraw access, run `UPDATE record_readers SET revoked=unixepoch()*1000 WHERE year=? AND person=? AND revoked IS NULL` with the same season and person. Log the change and verify that further report requests are denied. Revocation cannot recall already downloaded files. A number recovery or change of login requires a new review.

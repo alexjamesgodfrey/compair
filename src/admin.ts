@@ -1,4 +1,4 @@
-import { budget, mac, one, many, sql, phoneHash, who, reason, requireThat, uid } from './core.ts'
+import { guardAdmin, budget, mac, one, many, sql, phoneHash, who, reason, requireThat, uid } from './core.ts'
 import { namedAvatars } from './avatar.ts'
 import { replay, correct, summary } from './ledger.ts'
 import { fit, MODEL, POLICY } from './model.ts'
@@ -12,6 +12,7 @@ export async function admin(
   body: Record<string, any>,
   unlocked: boolean
 ) {
+  guardAdmin(m)
   const db = env.DB,
     y = s.year
   await budget(db, 'admin:' + m.id, 90, 60000)
@@ -153,26 +154,6 @@ export async function admin(
       after: summary(after, data.votes.length),
       scores: after,
     }
-  }
-  if (action === 'revisions') {
-    const rows = await many<{ actor_alias: string | null; member_names: string }>(
-      db,
-      `SELECT s.id,s.previous,s.created,s.cutoff,s.version,s.final,e.actor,(SELECT alias FROM people WHERE id=e.actor) AS actor_alias,e.kind,e.reason,group_concat(p.alias) AS people,json_group_array(p.alias) FILTER (WHERE p.alias IS NOT NULL) AS member_names
-    FROM snapshots s LEFT JOIN events e ON e.revision=s.id LEFT JOIN people p ON p.id=e.voter
-    WHERE s.year=? AND (e.id IS NOT NULL OR s.final=1) GROUP BY s.id ORDER BY s.cutoff DESC`,
-      y
-    )
-    const revisions = rows.map(({ member_names, ...row }) => ({
-      ...row,
-      names: JSON.parse(member_names) as string[],
-    }))
-    const aliases = revisions.flatMap((v) => (v.actor_alias ? [...v.names, v.actor_alias] : v.names))
-    return { revisions, avatars: await namedAvatars(db, m, aliases) }
-  }
-  if (action === 'revision') {
-    const row = await one(db, 'SELECT * FROM snapshots WHERE year=? AND id=?', y, body.id)
-    requireThat(row, 404, 'Snapshot unavailable.')
-    return row
   }
   requireThat(false, 404, 'Unknown action.')
 }

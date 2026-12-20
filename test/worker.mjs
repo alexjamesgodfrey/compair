@@ -258,6 +258,18 @@ try {
   const exported = await call('admin/export', 0, { format: 'json' })
   assert.equal(exported.sequence.length, 195)
   assert(exported.events.filter((x) => x.kind === 'assign').every((x) => typeof x.fit_through === 'number'))
+  // Grant a regular participant access in a closed season, then revoke it.
+  await q('INSERT INTO original_members VALUES(2026,?)', users[1].id).run()
+  await q(
+    `INSERT INTO record_readers(year,person,account,identity_hash)
+     SELECT 2026,c.person,c.sub,i.hash FROM clerk_accounts c JOIN identities i USING(person) WHERE c.person=?`,
+    users[1].id
+  ).run()
+  assert.equal((await call('me', 1)).reader, true)
+  await call('records/summary', 1, {}, 403) // not yet unlocked
+  await call('admin/settings', 1, {}, 403)
+  await db.prepare('UPDATE record_readers SET revoked=granted').run()
+  assert.equal((await call('me', 1)).reader, false)
   const archives = await bucket.list({ prefix: 'backup/v2/' })
   const manifests = archives.objects.filter((x) => x.key.endsWith('/manifest.enc'))
   assert.equal(manifests.length, 3)

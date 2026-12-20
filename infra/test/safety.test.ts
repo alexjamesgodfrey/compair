@@ -199,3 +199,70 @@ test('a credential with access to the other service cannot be used for release',
     }
   }
 })
+
+test('only the owner or designated collaborator can freshly dispatch verified production code', () => {
+  const release = {
+    ...workflow,
+    COMPAIR_STAGE: 'production',
+    COMPAIR_STAGED_SHA: commit,
+    COMPAIR_INVENTORY_SHA256: pin('production'),
+    GITHUB_ACTOR_ID: '1001',
+    GITHUB_REPOSITORY_OWNER_ID: '1001',
+    GITHUB_REF_PROTECTED: 'true',
+    GITHUB_RUN_ATTEMPT: '1',
+    GITHUB_ACTOR: 'organizer',
+    GITHUB_TRIGGERING_ACTOR: 'organizer',
+  }
+  assert(releaseGuard('production', release))
+  const contributor = {
+    ...release,
+    GITHUB_ACTOR: 'teammate',
+    GITHUB_TRIGGERING_ACTOR: 'teammate',
+    COMPAIR_DEPLOYER_ID: '1002',
+    GITHUB_ACTOR_ID: '1002',
+  }
+  assert(releaseGuard('production', contributor))
+  for (const [key, value] of Object.entries({
+    GITHUB_ACTOR_ID: '1003',
+    COMPAIR_DEPLOYER_ID: '',
+    GITHUB_REF_PROTECTED: 'false',
+    GITHUB_RUN_ATTEMPT: '2',
+    GITHUB_TRIGGERING_ACTOR: 'someone-else',
+    GITHUB_EVENT_NAME: 'pull_request',
+    GITHUB_REF: 'refs/heads/contributor',
+    COMPAIR_STAGED_SHA: '1'.repeat(40),
+  }))
+    assert.throws(() => releaseGuard('production', { ...contributor, [key]: value }), key)
+  assert.throws(() =>
+    releaseGuard('production', { ...contributor, GITHUB_ACTOR_ID: '', COMPAIR_DEPLOYER_ID: '' })
+  )
+})
+test('staging evidence excludes forks, plans, stale builds and failed or incomplete deployments', async () => {
+  const { requireStaging } = await import('../authorize.ts')
+  const staged = {
+    head_branch: 'main',
+    head_sha: commit,
+    head_repository: { full_name: repo },
+    path: '.github/workflows/release.yml',
+    event: 'workflow_dispatch',
+    status: 'completed',
+    conclusion: 'success',
+    display_title: 'Release staging deploy @ ' + commit,
+  }
+  requireStaging([staged], repo, commit)
+  assert.throws(() => requireStaging([], repo, commit))
+  for (const wrong of [
+    { head_branch: 'feature' },
+    { head_sha: 'c'.repeat(40) },
+    { head_repository: null },
+    { head_repository: { full_name: 'fork/contest' } },
+    { path: '.github/workflows/other.yml' },
+    { event: 'push' },
+    { status: 'in_progress' },
+    { conclusion: 'failure' },
+    { display_title: 'Release staging plan @ ' + commit },
+    { display_title: 'Release production deploy @ ' + commit },
+  ]) {
+    assert.throws(() => requireStaging([{ ...staged, ...wrong }], repo, commit))
+  }
+})

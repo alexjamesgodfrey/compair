@@ -49,7 +49,9 @@ Re-fetch the live settings and bytes. Only after verification write the matching
 
 A PR runs [Verify](../.github/workflows/verify.yml) with read-only repository permissions. No environment secrets or cloud sessions are available. The only uploaded artifact is the fictional browser demo. Main requires successful checks, owner review of contributed changes and resolved conversations. Disable force pushes and branch deletion. Set the repository's default Actions token to read-only, disable Actions approval of PRs and require approval for workflows from outside contributors.
 
-Create **staging** and **production** environments. Permit only the main branch, disable administrator bypass, and make the repository owner the required reviewer for production. Owner-triggered production workflows still require an explicit review step. Use separate accounts where available. If using a single account, keep both Worker credentials in the protected environments and give contributors no direct deployment credentials.
+Create **staging** and **production** environments. Permit the `main` branch only, exclude tags and disable administrator bypass. Set `.github/CODEOWNERS` to the repository owner for every path. Require code owner review, dismiss stale approvals and keep strict checks on main. Require all contributors to preserve branch history and published tags. A production Worker can use its database, private media and secrets, so every change to code, dependencies and workflows needs the same review.
+
+On a personal repository the owner can delegate production dispatch to one write collaborator. The owner approves contributed code at merge. The manual production dispatch is the release approval. If a separate environment review is desired, enable required reviewers as well. Keep owner-only review in place until the [authorization check](../infra/authorize.ts) has reached protected main and the intended environment restrictions have been verified. Use separate accounts where available. Keep both Worker credentials in their respective environments and give contributors no direct cloud credentials.
 
 Set these values on each environment.
 
@@ -58,14 +60,17 @@ Set these values on each environment.
 | COMPAIR_REPOSITORY | Variable | The repository owner and name separated by a slash |
 | COMPAIR_INVENTORY_SHA256 | Variable | The infrastructure checksum printed by the reviewed plan for that stage |
 | CLOUDFLARE_API_TOKEN | Secret | Individual Workers Editor scoped to that single existing Worker |
+| COMPAIR_DEPLOYER_ID | Production secret, optional | Numeric GitHub user ID of the single additional collaborator allowed to release. Leave unset for owner-only dispatch. |
 | COMPAIR_LANDING_DIGEST | Production secret, optional | Reviewed public backdrop’s SHA-256 in R2 |
 | COMPAIR_REQUIRE_LANDING | Production variable, optional | Set to 1 to fail the build if the backdrop reference is absent |
 
 A release credential needs no separate D1, R2, DNS or Clerk permission. [Cloudflare’s Worker role documentation](https://developers.cloudflare.com/workers/authorization/workers/) explains why deployed code can still use every attached binding. Never grant friends production Worker access. Staging is a standalone script with zero bindings, zero scheduled jobs, local fake sign-in and a fresh sample database per tab.
 
 1. Wait for Verify on the merged main commit. Copy its full SHA.
-2. Under **Actions → Release**, select staging, paste the SHA and choose plan or deploy. Inspect the live Worker check. Try voting, undo, unlock and admin preview on the shared staging site.
-3. Select production and the same reviewed SHA. Inspect the preflight configuration. The owner must approve the protected job. The job checks main again, reads the existing Worker, rejects other-service access and drift, runs Alchemy, and verifies the resulting module and bindings.
+2. Under **Actions → Release**, deploy that SHA to staging. A plan alone is insufficient. Inspect the live Worker check. Try voting, undo, unlock and admin preview on the shared staging site.
+3. The owner or designated collaborator starts a fresh production run with the same SHA. The job verifies the GitHub actor ID, rejects reruns and checks for a successful staging deployment of that SHA in the same repository and workflow. It checks main again, reads the existing Worker, rejects other-service access and drift, runs Alchemy, and verifies the resulting module and bindings.
 4. If the infrastructure checksum changed, stop. Review the full infrastructure plan, apply approved changes through the owner connector and refresh the checksum only after live verification. GitHub’s release stack has authority to update one Worker.
+
+To revoke a release grant, remove `COMPAIR_DEPLOYER_ID` from the production environment, cancel outstanding release jobs and check the last deployed revision. Revoke repository collaboration and contest report access separately.
 
 Keep credentials out of repository secrets, fork workflows and pull-request jobs. Rotate each scoped token ahead of its expiration. For an emergency rollback, suspend releases, restore the last verified Cloudflare Worker version and re-check its bindings, data and asset versions. Reconcile Alchemy with fresh observations before the next release. Use a reviewed forward migration for schema issues.

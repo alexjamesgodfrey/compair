@@ -5,6 +5,7 @@ import { canonical, config, definitions, fingerprint, hash, scriptFile, valid } 
 import type { Stage, Definition } from './spec.ts'
 import { workerDefinition } from './observe.ts'
 import { pin } from './review.ts'
+import { productionActor } from './authorize.ts'
 
 export function releaseGuard(stage: Stage, env: NodeJS.ProcessEnv = process.env) {
   valid(
@@ -28,6 +29,10 @@ export function releaseGuard(stage: Stage, env: NodeJS.ProcessEnv = process.env)
     env.COMPAIR_INVENTORY_SHA256 === pin(stage),
     'Infrastructure changed. Review with the owner before releasing.'
   )
+  if (stage === 'production') {
+    productionActor(env)
+    valid(env.COMPAIR_STAGED_SHA === env.GITHUB_SHA, 'Missing staging verification.')
+  }
   valid(env.CLOUDFLARE_API_TOKEN, 'Missing the environment-specific Worker Editor credential.')
   return env.CLOUDFLARE_API_TOKEN
 }

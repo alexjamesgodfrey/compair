@@ -15,7 +15,7 @@ for (let i = 0; i < labels.length; i++)
         .toBuffer()
     )
   }
-const { env, fetchLocal, send, settle, numbers } = setup({
+const { env, fetchLocal, send, settle, numbers, db, ids } = setup({
   labels,
   media: (id, variant) => media.get(Number(id.slice(-12)) - 1 + variant)!,
 })
@@ -32,6 +32,11 @@ async function choose(i: number) {
   await settle()
 }
 for (let i = 0; i < 36; i++) await choose(1 + (i % 3))
+// The test reader is a normal voter with an independent, server-side grant.
+db.prepare(
+  `INSERT INTO record_readers(year,person,account,identity_hash)
+  SELECT 2026,c.person,c.sub,i.hash FROM clerk_accounts c JOIN identities i USING(person) WHERE c.person=?`
+).run(ids[3])
 env.ORIGIN = 'http://localhost:4187'
 const base = resolve('.cache/integration')
 createServer(async (req, res) => {

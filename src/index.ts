@@ -6,7 +6,8 @@ import { receipt, recoverReceipts } from './receipts.ts'
 import { avatar, changeAvatar } from './avatar.ts'
 import { admin } from './admin.ts'
 import { backup } from './backup.ts'
-import { activity, detail, exportData, publicBoard, results, signals } from './board.ts'
+import { activity, detail, publicBoard, results } from './board.ts'
+import { isReader, report } from './records.ts'
 import {
   budget,
   closed,
@@ -142,15 +143,20 @@ export async function api(
     unlocked = count >= config.unlock,
     requiresConsent = !m.consent && (config.requirePrivateConsent || !!s.enrollment || !m.invited)
   const profile = async () => {
-    const [seasons, last, restricted] = await db.batch<{ year: number; aid: string }>([
-      sql(db, 'SELECT year FROM memberships WHERE person=? ORDER BY year DESC', m.id),
-      sql(db, 'SELECT aid FROM live_votes WHERE voter=? AND year=? ORDER BY id DESC LIMIT 1', m.id, y),
-      sql(db, 'SELECT 1 FROM excluded WHERE year=? AND voter=?', y, m.id),
+    const [[seasons, last, restricted], reader, picture] = await Promise.all([
+      db.batch<{ year: number; aid: string }>([
+        sql(db, 'SELECT year FROM memberships WHERE person=? ORDER BY year DESC', m.id),
+        sql(db, 'SELECT aid FROM live_votes WHERE voter=? AND year=? ORDER BY id DESC LIMIT 1', m.id, y),
+        sql(db, 'SELECT 1 FROM excluded WHERE year=? AND voter=?', y, m.id),
+      ]),
+      isReader(env, y, m, user),
+      avatar(db, m.id),
     ])
     return {
       alias: m.alias,
       originals: !!m.originals,
-      avatar: await avatar(db, m.id),
+      avatar: picture,
+      reader,
       id: m.id,
       consent: !!m.consent,
       requiresConsent,
@@ -172,8 +178,14 @@ export async function api(
     // Navigation is a hint, never evidence of identity, role or vote count.
     const same = body.scope === me.id && body.year === y
     let page =
-      same && ['Vote', 'Rankings', 'Activity', 'Admin', 'Account'].includes(body.page) ? body.page : 'Vote'
-    if ((page === 'Admin' && !me.admin) || (!me.unlocked && ['Rankings', 'Activity'].includes(page)))
+      same && ['Vote', 'Rankings', 'Activity', 'Admin', 'Records', 'Account'].includes(body.page)
+        ? body.page
+        : 'Vote'
+    if (
+      (page === 'Admin' && !me.admin) ||
+      (page === 'Records' && !me.reader) ||
+      (!me.unlocked && ['Rankings', 'Activity', 'Records'].includes(page))
+    )
       page = 'Vote'
     if (me.closed && me.unlocked && page === 'Vote') page = 'Rankings'
     if (requiresConsent) page = 'Account'
@@ -226,11 +238,15 @@ export async function api(
         )
       return json({ ...base, ballot: current, crops })
     }
-    if (me.unlocked && !requiresConsent && ['Rankings', 'Activity', 'Admin'].includes(page)) {
+    if (me.unlocked && !requiresConsent && ['Rankings', 'Activity', 'Admin', 'Records'].includes(page)) {
       const r = await results(db, s)
       const board = await publicBoard(db, r, m)
       const selected =
-        same && typeof body.detail === 'string' && Object.hasOwn(board.cards, body.detail) && page !== 'Admin'
+        same &&
+        typeof body.detail === 'string' &&
+        Object.hasOwn(board.cards, body.detail) &&
+        page !== 'Admin' &&
+        page !== 'Records'
           ? body.detail
           : ''
       return json({
@@ -328,15 +344,18 @@ export async function api(
     requireThat(obj, 404, 'Image unavailable.')
     return new Response(obj.body, { headers: { 'Content-Type': 'image/webp' } })
   }
+  if (route.startsWith('records/')) {
+    requireThat(post, 405)
+    requireThat(unlocked && (await isReader(env, y, m, user)), 403, 'Records access required.')
+    return report(db, s, m, route.slice(8), body)
+  }
   if (route.startsWith('admin/')) {
     guardAdmin(m)
     requireThat(post, 405)
     const action = route.slice(6)
-    if (action === 'export' || action === 'signals') {
-      await budget(db, 'analysis:' + m.id, 20, 60000)
+    if (['export', 'signals', 'revisions', 'revision'].includes(action)) {
       requireThat(unlocked, 403, `Make ${config.unlock} active choices to unlock results.`)
-      const r = await results(db, s)
-      return action === 'export' ? exportData(db, s, r, body.format) : json(await signals(db, y, r, m))
+      return report(db, s, m, action, body)
     }
     return json(await admin(env, s, m, action, body, unlocked))
   }
