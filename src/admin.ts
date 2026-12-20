@@ -124,18 +124,8 @@ export async function admin(
       ])
     } else {
       requireThat(!target.disabled, 409, 'This number has been retired.')
-      const touched = await one(
-        db,
-        `SELECT 1 FROM live_votes v JOIN shots sh ON sh.entry IN(v.a,v.b) JOIN uploads u ON u.id=sh.upload WHERE u.owner=? AND v.voter=? AND v.year=?`,
-        source.id,
-        target.id,
-        y
-      )
-      requireThat(!touched, 409, 'Review affected votes and exclude this identity before linking.')
       await db.batch([
         sql(db, 'UPDATE uploads SET owner=? WHERE owner=? AND year=?', target.id, source.id, y),
-        sql(db, 'DELETE FROM holds WHERE voter=?', target.id),
-        sql(db, 'DELETE FROM replay_holds WHERE voter=?', target.id),
         audit('link contributor', target.id, why),
       ])
     }

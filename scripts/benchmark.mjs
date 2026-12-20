@@ -15,7 +15,7 @@ const gaussian = (r) => Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(2 * Math.PI
 const root = '.cache/benchmark',
   stamp = createHash('sha256')
     .update(readFileSync('src/model.ts'))
-    .update(JSON.stringify(JSON.parse(readFileSync('config/competition.json', 'utf8')).ranking))
+    .update(readFileSync('config/competition.json'))
     .update(readFileSync(new URL(import.meta.url)))
     .digest('hex')
     .slice(0, 12)
@@ -47,7 +47,6 @@ function simulate(index, mode, adaptive) {
   function profile(i) {
     profiles[i] = {
       bias: ids.map(() => (mixed ? 0.55 * gaussian(input) : 0)),
-      own: new Set(ids.filter((_, k) => i < 13 && k % 13 === i)),
       pairs: new Set(),
       history: [],
       n: 0,
@@ -80,7 +79,7 @@ function simulate(index, mode, adaptive) {
       if (holds[i].release <= clock || holds[i].voter === voter) holds.splice(i, 1)
     let a, b
     if (adaptive) {
-      const item = pick(ids, votes, holds, p.history, p.own, finalDay, strategy, undefined, uploaders)
+      const item = pick(ids, votes, holds, p.history, uploaders, finalDay, strategy)
       assert(item)
       a = item.a
       b = item.b
@@ -88,20 +87,9 @@ function simulate(index, mode, adaptive) {
       do {
         a = ids[Math.floor(strategy() * count)]
         b = ids[Math.floor(strategy() * count)]
-      } while (
-        a === b ||
-        p.own.has(a) ||
-        p.own.has(b) ||
-        p.pairs.has(pair(a, b)) ||
-        holds.some((h) => pair(h.lo, h.hi) === pair(a, b))
-      )
+      } while (a === b || p.pairs.has(pair(a, b)) || holds.some((h) => pair(h.lo, h.hi) === pair(a, b)))
     }
-    assert(
-      !p.pairs.has(pair(a, b)) &&
-        !p.own.has(a) &&
-        !p.own.has(b) &&
-        !holds.some((h) => pair(h.lo, h.hi) === pair(a, b))
-    )
+    assert(!p.pairs.has(pair(a, b)) && !holds.some((h) => pair(h.lo, h.hi) === pair(a, b)))
     p.history.push({ a, b })
     p.pairs.add(pair(a, b))
     clock++

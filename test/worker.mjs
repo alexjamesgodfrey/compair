@@ -173,7 +173,7 @@ try {
   for (const [i, owners] of schedule.entries()) {
     assert.equal(new Set(owners).size, 2)
     for (const owner of owners) {
-      assert(owner > 0)
+      assert(owner >= 0)
       assert(!(schedule[i - 1]?.includes(owner) && schedule[i - 2]?.includes(owner)))
     }
   }
@@ -192,6 +192,9 @@ try {
   await call('avatar', 0, { pixels: 'A'.repeat(40000) }, 413)
   assert.equal((await call('avatar', 0, { pixels: null })).pixels, null)
   const data = choose(first[0], 0)
+  // The current ballot survives an attribution correction to its own voter.
+  await q('UPDATE uploads SET owner=? WHERE id=?', users[0].id, data.winner).run()
+  assert.equal((await call('ballot', 0, {})).id, first[0].id)
   const copies = await Promise.all([call('vote', 0, data), call('vote', 0, data)])
   assert.equal(copies[0].id, copies[1].id)
   const promoted = await call('ballot', 0, {})
@@ -288,7 +291,7 @@ try {
     [0, exported.receipts.length, exported.receipts.length]
   )
   console.log(
-    'PASS workerd • D1 migrations, triggers, concurrent reservations, compensation, versioning, own-photo rules, 195-entry replay, cutoff, scheduled backup and private R2'
+    'PASS workerd • D1 migrations, triggers, concurrent reservations, compensation, versioning, own-photo voting, 195-entry replay, cutoff, scheduled backup and private R2'
   )
 } finally {
   await mf.dispose()

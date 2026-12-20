@@ -3,7 +3,7 @@ const settings = config.ranking
 const precision = 1 / settings.priorSD ** 2
 export const previousModel = 'bradley-terry-map/2'
 export const MODEL = 'bradley-terry-map/3',
-  POLICY = 'coverage-information/4',
+  POLICY = 'coverage-information/5',
   TOL = settings.tolerance
 export const factor = settings.scale / Math.LN10
 export const sigmoid = (x: number) => (x < 0 ? Math.exp(x) / (1 + Math.exp(x)) : 1 / (1 + Math.exp(-x)))
@@ -284,11 +284,10 @@ export function pick(
   votes: Vote[],
   holds: Hold[],
   mine: { a: string; b: string }[],
-  own: Set<string>,
+  uploaders: ReadonlyMap<string, string>,
   finalDay: boolean,
   rand: () => number = Math.random,
-  model = fit(ids, votes),
-  uploaders: ReadonlyMap<string, string> = new Map()
+  model = fit(ids, votes)
 ) {
   const n = ids.length,
     ix = new Map(ids.map((id, i) => [id, i]))
@@ -319,44 +318,68 @@ export function pick(
     seen[b]++
     blocked[a * n + b] = blocked[b * n + a] = 1
   }
-  const last = mine.at(-1)
+  const last = mine.at(-1),
+    previous = mine.at(-2),
+    recentEntries = new Set([last?.a, last?.b, previous?.a, previous?.b])
   const appeared = (uploader: string, game: (typeof mine)[number] | undefined) =>
     !!game && (uploaders.get(game.a) === uploader || uploaders.get(game.b) === uploader)
+  // Use a sliding round so crossing the rankings screen never resets the mix.
+  // Base the target on distinct entries, including any that belong to the
+  // voter. A contributor with one entry still has room for one appearance.
+  const catalogShare = new Map<string, number>()
+  const appearances = new Map<string, number>()
+  for (const id of ids) {
+    const who = uploaders.get(id)
+    if (who) catalogShare.set(who, (catalogShare.get(who) ?? 0) + 1)
+  }
+  for (const game of mine.slice(Math.max(0, mine.length + 1 - config.unlock))) {
+    for (const id of [game.a, game.b]) {
+      const who = uploaders.get(id)
+      if (who) appearances.set(who, (appearances.get(who) ?? 0) + 1)
+    }
+  }
+  function excess(who?: string) {
+    if (!who) return 0
+    const target = Math.ceil((2 * config.unlock * (catalogShare.get(who) ?? 0)) / n)
+    return Math.max(0, (appearances.get(who) ?? 0) + 1 - target)
+  }
   const explore = (votes.length + holds.length + 1) % settings.exploreEvery === 0
   const podium = model.scores[2]?.score ?? settings.base,
     ten = model.scores[9]?.score ?? settings.base
-  const rows = model.scores
-    .filter((x) => !own.has(x.id))
-    .map((r) => {
-      const i = ix.get(r.id)!,
-        degree = r.games + pending[i],
-        uploader = uploaders.get(r.id),
-        recent = uploader !== undefined && appeared(uploader, last)
-      const boundary =
-        Math.exp(-Math.abs(r.score - podium) / (r.sd + 10)) +
-        0.8 * Math.exp(-Math.abs(r.score - ten) / (r.sd + 10))
-      return {
-        r,
-        i,
-        degree,
-        boundary,
-        uploader,
-        thirdInRow: Number(recent && appeared(uploader, mine.at(-2))),
-        component: root(i),
-        discount: 0.2 * seen[i] + 0.6 * pending[i],
-        coverage:
-          (degree < settings.provisionalGames ? 1 + settings.provisionalGames - degree : 0) +
-          2 / (degree + 1) +
-          1 / (1 + r.voters),
-        bias:
-          (!degree ? 80 : 0) -
-          0.38 * pending[i] -
-          0.4 * Number(recent) -
-          0.32 * Number(last?.a === r.id || last?.b === r.id) -
-          0.06 * seen[i],
-      }
-    })
-  let bestRepeatCount = Infinity,
+  // Everyone gets the same pool, including photos they submitted. Uploader
+  // identity is used only to vary matchups, never to adjust a rating.
+  const rows = model.scores.map((r) => {
+    const i = ix.get(r.id)!,
+      degree = r.games + pending[i],
+      uploader = uploaders.get(r.id),
+      recent = uploader !== undefined && appeared(uploader, last)
+    const boundary =
+      Math.exp(-Math.abs(r.score - podium) / (r.sd + 10)) +
+      0.8 * Math.exp(-Math.abs(r.score - ten) / (r.sd + 10))
+    return {
+      r,
+      i,
+      degree,
+      boundary,
+      uploader,
+      thirdInRow: Number(recent && appeared(uploader, previous)),
+      recentEntry: Number(recentEntries.has(r.id)),
+      component: root(i),
+      discount: 0.2 * seen[i] + 0.6 * pending[i],
+      coverage:
+        (degree < settings.provisionalGames ? 1 + settings.provisionalGames - degree : 0) +
+        2 / (degree + 1) +
+        1 / (1 + r.voters),
+      bias:
+        (!degree ? 80 : 0) -
+        0.38 * pending[i] -
+        1.5 * excess(uploader) -
+        0.4 * Number(recent) -
+        0.32 * Number(last?.a === r.id || last?.b === r.id) -
+        0.06 * seen[i],
+    }
+  })
+  let bestRepeatPenalty = Infinity,
     best = -Infinity,
     choice: null | { a: string; b: string; probability: number; phase: string } = null
   const fresh = rows.some((x) => x.degree === 0),
@@ -375,13 +398,12 @@ export function pick(
     for (let j = i + 1; j < rows.length; j++) {
       const y = rows[j]
       if (blocked[x.i * n + y.i]) continue
-      // Prefer two different uploaders, then avoid a third consecutive
-      // appearance. A single contributor or an exhausted pool can still play.
-      // Compare these preferences before scoring so a coverage deficit can't
-      // put the same person's pictures on both sides for an entire round.
+      // A pair has at most two repeats per criterion. Base three orders
+      // these preferences without ever exhausting a small contest early.
       const sameUploader = x.uploader !== undefined && x.uploader === y.uploader
-      const repeats = (sameUploader ? 3 : 0) + x.thirdInRow + y.thirdInRow
-      if (repeats > bestRepeatCount) continue
+      const penalty =
+        9 * Number(sameUploader) + 3 * (x.thirdInRow + y.thirdInRow) + x.recentEntry + y.recentEntry
+      if (penalty > bestRepeatPenalty) continue
       let score = (x.component !== y.component ? 24 : 0) + x.bias + y.bias
       if (cover || explore) score += x.coverage + y.coverage
       const p = sigmoid(x.r.s - y.r.s),
@@ -393,8 +415,8 @@ export function pick(
               (x.boundary + y.boundary))) /
         (1 + x.discount + y.discount)
       score += rand() * 0.025
-      if (repeats < bestRepeatCount || score > best) {
-        bestRepeatCount = repeats
+      if (penalty < bestRepeatPenalty || score > best) {
+        bestRepeatPenalty = penalty
         best = score
         const reverse = rand() < 0.5
         choice = {

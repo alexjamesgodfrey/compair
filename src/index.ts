@@ -311,7 +311,6 @@ export async function api(
         AND (e.id IN(h.lo,h.hi) OR (
           ? AND t.id=(SELECT id FROM shots WHERE entry=e.id AND approved=1 ORDER BY ordinal,id LIMIT 1)
           AND EXISTS(SELECT 1 FROM upcoming q WHERE q.year=h.year AND q.voter=h.voter AND q.expires>? AND e.id IN(q.lo,q.hi))
-          AND NOT EXISTS(SELECT 1 FROM shots sh JOIN uploads u ON sh.upload=u.id WHERE sh.entry=e.id AND u.owner=h.voter)
         ))))`,
       y,
       id,

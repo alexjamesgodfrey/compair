@@ -61,20 +61,32 @@ test('deterministic regularized fit, exact two-node inverse, finite perfect reco
   assert.ok(a.meta.residual < 1e-8)
   assert.ok(a.scores[0].score < 3000)
 })
-test('scheduler covers all eligible plates, blocks own, reservations and prior pairs and handles exhaustion', () => {
+test('scheduler covers all plates, blocks reservations and prior pairs and handles exhaustion', () => {
   const ids = ['a', 'b', 'c', 'd', 'e', 'f'],
     votes: Vote[] = [],
     seen = new Set<string>()
   for (let i = 0; i < 3; i++) {
-    const p = pick(ids, votes, [], [], new Set(), false, () => 0.1)!
+    const p = pick(ids, votes, [], [], new Map(), false, () => 0.1)!
     votes.push(vote(p.a, p.b, i))
     seen.add(p.a)
     seen.add(p.b)
   }
   assert.equal(seen.size, 6)
-  assert.equal(pick(ids.slice(0, 2), [], [], [{ a: 'b', b: 'a' }], new Set(), true), null)
-  assert.equal(pick(ids.slice(0, 2), [], [{ lo: 'a', hi: 'b', voter: '1' }], [], new Set(), true), null)
-  assert.equal(pick(ids.slice(0, 2), [], [], [], new Set(['b']), true), null)
+  assert.equal(pick(ids.slice(0, 2), [], [], [{ a: 'b', b: 'a' }], new Map(), true), null)
+  assert.equal(pick(ids.slice(0, 2), [], [{ lo: 'a', hi: 'b', voter: '1' }], [], new Map(), true), null)
+  assert(
+    pick(
+      ids.slice(0, 2),
+      [],
+      [],
+      [],
+      new Map([
+        ['a', 'me'],
+        ['b', 'me'],
+      ]),
+      true
+    )
+  )
 })
 test('matchups rotate contributors when the least-seen entries all belong to one person', () => {
   const ids = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']
@@ -82,7 +94,7 @@ test('matchups rotate contributors when the least-seen entries all belong to one
   const votes = [vote('e', 'f', 1), vote('g', 'h', 2)]
   const model = fit(ids, votes)
   const pickNext = (history: { a: string; b: string }[]) =>
-    pick(ids, votes, [], history, new Set(), false, () => 0.25, model, uploaders)!
+    pick(ids, votes, [], history, uploaders, false, () => 0.25, model)!
   const fresh = pickNext([])
   assert.notEqual(uploaders.get(fresh.a), uploaders.get(fresh.b))
   assert([fresh.a, fresh.b].some((id) => uploaders.get(id) === 'prolific'))
@@ -92,16 +104,44 @@ test('matchups rotate contributors when the least-seen entries all belong to one
   ])
   assert([afterTwo.a, afterTwo.b].every((id) => uploaders.get(id) !== 'prolific'))
   // The scheduler may only choose a repeated contributor if needed. It must
-  // never relax an ownership, prior-pair or reservation constraint.
+  // never relax a prior-pair or reservation constraint.
   const tiny = ['a', 'b', 'e']
   const seen = [{ a: 'e', b: 'a' }]
   const held = [{ lo: 'b', hi: 'e', voter: 'elsewhere' }]
-  const remaining = pick(tiny, [], held, seen, new Set(), false, () => 0.25, undefined, uploaders)!
+  const remaining = pick(tiny, [], held, seen, uploaders, false, () => 0.25)!
   assert.deepEqual([remaining.a, remaining.b].sort(), ['a', 'b'])
-  assert.equal(
-    pick(tiny, [], held, seen, new Set(['a']), false, () => 0.25, undefined, uploaders),
-    null
-  )
+  assert.equal(pick(tiny, [], held, [...seen, { a: 'a', b: 'b' }], uploaders, false), null)
+})
+test('a rolling round rotates contributors in proportion to entries and gives recently shown plates a break', () => {
+  const ids = Array.from({ length: 30 }, (_, i) => String(i).padStart(2, '0'))
+  const authors = new Map(ids.map((id, i) => [id, i < 3 ? 'frequent' : id]))
+  const previous = [
+    { a: '01', b: '03' },
+    { a: '02', b: '04' },
+  ]
+  const rest = Array.from({ length: 9 }, (_, i) => ({ a: ids[5 + i * 2], b: ids[6 + i * 2] }))
+  const select = (history: { a: string; b: string }[]) => {
+    const p = pick(ids, [], [], history, authors, false, () => 0)!
+    return [p.a, p.b]
+  }
+  // Three out of thirty entries get two slots in twenty. The third
+  // equally fresh photo waits until one appearance leaves the window.
+  assert(!select([...previous, ...rest.slice(0, 7)]).includes('00'))
+  assert(select([...previous, ...rest]).includes('00'))
+  const small = ids.slice(0, 6)
+  const p = pick(
+    small,
+    [],
+    [],
+    [
+      { a: '00', b: '03' },
+      { a: '04', b: '05' },
+    ],
+    new Map(),
+    false,
+    () => 0
+  )!
+  assert.deepEqual([p.a, p.b].sort(), ['01', '02'])
 })
 test('private access, profile, server-side image authorization, origin, role and result gates', async () => {
   const h = setup()
@@ -124,7 +164,6 @@ test('private access, profile, server-side image authorization, origin, role and
     [[], []]
   )
   for (const e of b.entries) {
-    assert.notEqual(get(h, 'SELECT owner FROM uploads WHERE id=?', e.id).owner, h.ids[0])
     for (const kind of ['crop', 'context']) {
       const path = 'photo/' + e.shots[0] + '/' + kind
       const allowed = await h.send(path)
@@ -407,19 +446,34 @@ test('choice receipts use the exact ledger at each event even across late recove
   const { receipt } = await import('../src/receipts.ts')
   assert.deepEqual((await receipt(h.env.DB, 2026, first.id)).ratings, first.ratings)
 })
-test('own-plate conflicts are checked on attribution changes and during restoration', async () => {
+test('a change in credit preserves choices and exclusion, restoration and self-moderation rules', async () => {
   const h = setup()
   await round(h)
   const { b } = await cast(h, 1)
   const upload = b.entries[0].id
-  const reassign = () => h.db.prepare('UPDATE uploads SET owner=? WHERE id=?').run(h.ids[1], upload)
-  assert.throws(reassign, /ineligible authorship/)
+  const stored = h.db.prepare('SELECT * FROM live_votes ORDER BY id').all()
+  const receipts = h.db.prepare('SELECT * FROM rating_receipts ORDER BY event').all()
+  h.db.prepare('UPDATE uploads SET owner=? WHERE id=?').run(h.ids[1], upload)
+  assert.deepEqual(h.db.prepare('SELECT * FROM live_votes ORDER BY id').all(), stored)
   const change = { people: [h.ids[1]], restore: false }
   const token = (await h.send('admin/preview', 0, change)).json.expected
   const attempt = () => h.send('admin/apply', 0, { ...change, expected: token, reason: 'Verify attribution' })
   assert.deepEqual((await Promise.all([attempt(), attempt()])).map((r) => r.status).sort(), [200, 409])
-  reassign()
-  assert.equal((await h.send('admin/preview', 0, { ...change, restore: true })).status, 409)
+  const back = { ...change, restore: true }
+  const preview = await h.send('admin/preview', 0, back)
+  assert.equal(preview.status, 200)
+  assert.equal(
+    (
+      await h.send('admin/apply', 0, {
+        ...back,
+        expected: preview.json.expected,
+        reason: 'Restore reviewed choices',
+      })
+    ).status,
+    200
+  )
+  assert.deepEqual(h.db.prepare('SELECT * FROM live_votes ORDER BY id').all(), stored)
+  assert.deepEqual(h.db.prepare('SELECT * FROM rating_receipts ORDER BY event').all(), receipts)
   assert.equal(get(h, "SELECT count(*) n FROM events WHERE kind='exclude'").n, 1)
   assert.equal((await h.send('admin/preview', 0, { people: [h.ids[0]], restore: false })).status, 403)
 })

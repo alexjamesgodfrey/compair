@@ -28,13 +28,15 @@ The [receipt calculation](../src/receipts.ts) reconstructs the active ledger thr
 
 ## Assignments
 
-The [ledger](../src/ledger.ts) rejects self-votes, invalid winners, expired ballots and repeated responses. Each voter can hold one ballot. Normal assignments are randomized, unique for that voter, and reserved against simultaneous assignment to another voter.
+Everyone votes from the same pool, including their own entries. A decision about your own photo has exactly the same weight as any other decision. Neither the voter's identity nor their choice of avatar affects an entry's score. The [ledger](../src/ledger.ts) rejects invalid winners, expired ballots and repeated responses. Each voter can hold one ballot. Normal assignments randomize sides, are unique for that voter and are reserved against simultaneous assignment to another voter.
 
 Undo applies only to the last active decision. It queues the original pair and its order ahead of the pair currently on screen. The next deal has a new ballot ID, expiration and prediction. A one-use reference to the previous assignment authorizes this replay even when someone else now holds that pair. Multiple undos work backward. Voting again brings the displaced pairs forward in order. All other eligibility checks still apply.
 
 The [scheduler](../src/upcoming.ts) plans up to three additional pairs from the current fit. For locked accounts, these short-lived previews authorize primary crops. Members on the original group list can also preload full scenes. Each image request checks membership and ballot access. They expire with the ballot that requested them and create no assignment or vote events. Each new assignment checks eligibility and prior exposure, randomizes sides and computes its probability from the latest read of the ledger. This means the next few comparisons may reflect an earlier selection of opponents. Neither previewing an image nor its Messages reactions contribute to a rating.
 
-For each new matchup, the scheduler prefers photos from two different contributors. It then tries to avoid showing a contributor for a third matchup in a row. This includes the pairs already queued for that voter. The contributor is the person who submitted the first approved photo, the one shown on the ballot. All photographers of an entry remain ineligible to vote on it. If the remaining pool is too small to rotate contributors, voting can continue with any otherwise eligible pair. Undo still restores the exact previous matchup.
+For each new matchup, the scheduler prefers photos from two different contributors. It then tries to avoid a third consecutive appearance by one contributor, followed by avoiding individual plates from the previous two matchups. The contributor is the person who submitted the first approved photo, the one shown on the ballot. A small or nearly exhausted contest can still use any otherwise eligible pair. Undo restores the exact previous matchup.
+
+The scheduler also compares each contributor's recent appearances to their share of the catalog. In a ten-choice round, someone who submitted three of thirty plates has a target of two of the twenty photo slots. The target rounds up to the next whole slot. Each appearance above that target subtracts 1.5 from a candidate's selection score. A new or rarely seen plate can still take priority. This window slides forward one choice at a time, includes queued matchups and does not reset at the rankings screen. Multiple shots of one entry count only once toward the catalog share.
 
 These preferences affect which pairs appear, never the weight of a vote. Within equally varied matchups, unseen entries and disconnected comparison groups get priority. The scheduler favors comparisons expected to reduce uncertainty. It uses the quantity below, with p from the current fit.
 
@@ -50,7 +52,7 @@ At the defaults, entries with fewer than four decisions or three distinct voters
 
 The admin review checks response timing, bursts, support concentration, participation share, repeated shared preferences, network overlap and the largest movement when leaving one voter out. An alert is an invitation to inspect evidence. Every exclusion or restoration requires a fresh preview and an explicit reason. No alert changes the scores on its own.
 
-The [voting guard](../migrations/0006.sql) applies the deadline during writes. A complete snapshot must match the active ledger and the previous snapshot when it is inserted. At close, the first final snapshot is revision one. Later corrections publish linked revisions. See [recovery and compilation](recovery.md).
+The [voting guard](../migrations/0007.sql) applies the deadline during writes. A complete snapshot must match the active ledger and the previous snapshot when it is inserted. At close, the first final snapshot is revision one. Later corrections publish linked revisions. See [recovery and compilation](recovery.md).
 
 ## References
 

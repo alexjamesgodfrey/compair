@@ -16,11 +16,10 @@ const depth = 3
 // reservations, never as decisions or as pairs the voter has already seen.
 export async function schedule(db: D1Database, s: Season, v: string, now: number) {
   const y = s.year
-  const [catalog, active, held, history, own, restricted, provenance, pending, replay] = await db.batch<
+  const [catalog, active, held, history, restricted, provenance, pending, replay] = await db.batch<
     Record<string, unknown>
   >([
     // Pair by the uploader of the photo that the ballot actually displays.
-    // The separate self-vote check below still covers every alternate shot.
     sql(
       db,
       `SELECT e.id,(SELECT u.owner FROM shots sh JOIN uploads u ON u.id=sh.upload
@@ -36,12 +35,6 @@ export async function schedule(db: D1Database, s: Season, v: string, now: number
       y,
       v
     ),
-    sql(
-      db,
-      'SELECT DISTINCT entry FROM shots s JOIN uploads u ON u.id=s.upload WHERE u.year=? AND u.owner=?',
-      y,
-      v
-    ),
     sql(db, 'SELECT 1 FROM excluded WHERE year=? AND voter=?', y, v),
     sql(
       db,
@@ -54,7 +47,7 @@ export async function schedule(db: D1Database, s: Season, v: string, now: number
     sql(db, 'SELECT lo,hi,voter FROM upcoming WHERE year=? AND expires>? ORDER BY seq', y, now),
     sql(
       db,
-      `SELECT id,a,b FROM eligible_replays WHERE year=? AND voter=? ORDER BY priority DESC LIMIT 1`,
+      `SELECT id,a,b FROM replay_candidates WHERE year=? AND voter=? ORDER BY priority DESC LIMIT 1`,
       y,
       v
     ),
@@ -66,25 +59,19 @@ export async function schedule(db: D1Database, s: Season, v: string, now: number
     ),
     votes = active.results as unknown as Vote[],
     mine = history.results as unknown as { a: string; b: string }[],
-    authored = new Set(own.results.map((r) => String(r.entry))),
     seen = new Set(mine.map((r) => pair(r.a, r.b))),
     valid = new Set(ids),
     holds = held.results as unknown as (Hold & { aid: string })[],
     reserved = new Set(holds.map((r) => pair(r.lo, r.hi))),
     previews = (pending.results as unknown as Hold[]).filter((r) => valid.has(r.lo) && valid.has(r.hi)),
     queue = previews.filter(
-      (r) =>
-        r.voter === v &&
-        !authored.has(r.lo) &&
-        !authored.has(r.hi) &&
-        !reserved.has(pair(r.lo, r.hi)) &&
-        !seen.has(pair(r.lo, r.hi))
+      (r) => r.voter === v && !reserved.has(pair(r.lo, r.hi)) && !seen.has(pair(r.lo, r.hi))
     ),
     final = s.closes - now <= config.ranking.finalHours * 3600000
   let model: ReturnType<typeof fit> | undefined
   function select(reservations: Hold[]) {
     model ??= fit(ids, votes)
-    return pick(ids, votes, reservations, mine, authored, final, Math.random, model, uploaders)
+    return pick(ids, votes, reservations, mine, uploaders, final, Math.random, model)
   }
   function promote() {
     const back = replay.results[0] as { id: number; a: string; b: string } | undefined
@@ -147,8 +134,7 @@ export async function ahead(db: D1Database, s: Season, m: Member, aid: unknown) 
       SELECT h.year,h.voter,?,?,h.expires FROM current_holds h
       WHERE h.aid=? AND h.voter=? AND h.year=? AND h.expires>?
       AND (SELECT count(*) FROM upcoming q WHERE q.year=h.year AND q.voter=h.voter)<?
-      AND NOT EXISTS(SELECT 1 FROM current_holds x WHERE x.year=h.year AND x.lo=? AND x.hi=? AND x.expires>?)
-      AND NOT EXISTS(SELECT 1 FROM shots sh JOIN uploads u ON u.id=sh.upload WHERE u.owner=h.voter AND sh.entry IN (?,?))`,
+      AND NOT EXISTS(SELECT 1 FROM current_holds x WHERE x.year=h.year AND x.lo=? AND x.hi=? AND x.expires>?)`,
           lo,
           hi,
           aid,
@@ -158,9 +144,7 @@ export async function ahead(db: D1Database, s: Season, m: Member, aid: unknown) 
           depth,
           lo,
           hi,
-          t,
-          lo,
-          hi
+          t
         )
       ),
     ])

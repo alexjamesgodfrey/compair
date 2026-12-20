@@ -8,10 +8,13 @@ export type SyntheticContest = {
   labels: string[]
   media: (id: string, variant: 'context' | 'crop') => Uint8Array
 }
-export function setup(demo?: SyntheticContest, n = 24) {
+export function setup(demo?: SyntheticContest, n = 24, through?: string) {
   const db = new DatabaseSync(':memory:')
   db.exec('PRAGMA foreign_keys=ON')
-  for (const f of readdirSync('migrations').sort()) db.exec(readFileSync('migrations/' + f, 'utf8'))
+  for (const f of readdirSync('migrations').sort()) {
+    db.exec(readFileSync('migrations/' + f, 'utf8'))
+    if (f === through) break
+  }
   // The local contest stays usable when the configured production season has ended.
   db.prepare('UPDATE seasons SET opens=?,closes=? WHERE active=1').run(
     Date.now() - 86400000,

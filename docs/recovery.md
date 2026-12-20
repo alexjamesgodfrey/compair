@@ -28,7 +28,7 @@ New plates appear as unseen in the standings until judged. The next refit includ
 
 Open Admin and look up a verified member by number. Numbers are posted in a request body. They are never part of a shareable URL. Select one or more eligible members and preview a recalculation. Check differences in vote counts, coverage, uncertainty and the podium. Review signal flags and independent evidence. A shared network or a distinctive taste alone is not grounds for exclusion.
 
-An explicit reason is required to apply a change. Never include contact details. The server binds the preview to the organizer, affected identities, operation and ledger snapshot. If a vote arrives or the selection changes, preview again. The transaction appends compensating decisions and a new linked snapshot. A restoration follows the same process. No one can moderate their own history. Corrected attribution that would introduce votes on a voter’s own work blocks restoration.
+An explicit reason is required to apply a change. Never include contact details. The server binds the preview to the organizer, affected identities, operation and ledger snapshot. If a vote arrives or the selection changes, preview again. The transaction appends compensating decisions and a new linked snapshot. A restoration follows the same process. No one can moderate their own history. A contributor may judge their own entry, so correcting a photo credit preserves prior choices and the ability to restore them.
 
 ## Make the compilation
 

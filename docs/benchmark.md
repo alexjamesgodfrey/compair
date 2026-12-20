@@ -1,10 +1,10 @@
 # Simulated seasons
 
-Run `npm run benchmark -- 48 5` for 48 seeds with up to five workers. The [simulation](../scripts/benchmark.mjs) uses the current model, assignment policy and review rules, including contributor rotation. The cache key includes the code and rating parameters. Running the script replaces `docs/benchmark.json` with the new aggregate results.
+Run `npm run benchmark -- 48 5` for 48 seeds with up to five workers. The [simulation](../scripts/benchmark.mjs) uses the current model, assignment policy and review rules, including contributor rotation. Both strategies now allow voters to judge their own entries. The cache key includes the code, round length and rating parameters. Running the script replaces `docs/benchmark.json` with the new aggregate results.
 
-The [published results](benchmark.json) and table below are a historical baseline from model and policy version 2, before contributor rotation. They contain synthetic statistics only.
+The [published results](benchmark.json) and table below are a historical baseline from model and policy version 2, before contributor rotation and voting on your own entries. They contain synthetic statistics only.
 
-Each seed draws 195 independent standard-normal skills and simulates five scenarios for two policies. The baseline samples uniform eligible pairs. The adaptive policy recomputes a fit for every assignment. Both respect contributor exclusions, prior assignments, outstanding reservations, random skips and abandonment. The last 15% of choices simulate the final-day weighting.
+Each seed draws 195 independent standard-normal skills and simulates five scenarios for two policies. The baseline samples uniform eligible pairs. The adaptive policy recomputes a fit for every assignment. Both account for prior assignments, outstanding reservations, random skips and abandonment. Only the historical runs excluded each voter's own plates. The last 15% of choices simulate the final-day weighting.
 
 The table shows the mean number of true top-ten entries recovered out of ten.
 

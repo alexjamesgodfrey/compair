@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
+import { readFileSync } from 'node:fs'
 import { setup } from './harness.ts'
 import { fit, flags, factor, MODEL } from '../src/model.ts'
 import type { Vote } from '../src/model.ts'
@@ -224,13 +225,100 @@ test('a replay is private to its requester even when a different voter is now ju
   await h.settle()
 })
 
+test('upgrading a live contest preserves receipts, held ballots, previews and a pending undo', async () => {
+  const h = setup(undefined, 12, '0006.sql')
+  const { db, ids, entries } = h
+  const assign = (user: number, i: number) => {
+    const aid = randomUUID()
+    db.prepare(
+      `INSERT INTO events(year,voter,kind,aid,idem,a,b,policy,probability,expires)
+       VALUES(2026,?,'assign',?,?,?,?,'coverage-information/3:preview',0.5,?)`
+    ).run(ids[user], aid, aid, entries[i], entries[i + 1], Date.now() + 300000)
+    return { id: aid, entries: entries.slice(i, i + 2).map((id) => ({ id, shots: [id] })) }
+  }
+  assert.throws(() => assign(1, 0), /ineligible/)
+  const first = assign(0, 0)
+  await vote(h, first, 'choice')
+  const second = assign(0, 2)
+  await vote(h, second)
+  await vote(h, second, 'undo')
+  const held = assign(1, 4)
+  db.prepare('INSERT INTO upcoming(year,voter,lo,hi,expires) VALUES(2026,?,?,?,?)').run(
+    ids[1],
+    ...entries.slice(6, 8).sort(),
+    Date.now() + 300000
+  )
+  await h.settle()
+  const tables = db.prepare("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name").all()
+  const contents = () =>
+    tables.map(({ name }) => db.prepare('SELECT * FROM ' + name + ' ORDER BY rowid').all())
+  const before = contents()
+  db.exec(readFileSync('migrations/0007.sql', 'utf8'))
+  assert.deepEqual(contents(), before)
+  assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), [])
+  assert.equal(get(h, 'PRAGMA integrity_check').integrity_check, 'ok')
+  assert.equal(get(h, 'SELECT count(*) n FROM rating_receipts').n, 2)
+  assert.equal((await deal(h, 1)).id, held.id)
+  const replay = await deal(h)
+  assert.deepEqual(
+    replay.entries.map((e) => e.id),
+    second.entries.map((e) => e.id)
+  )
+  await vote(h, replay)
+  await vote(h, held, 'choice', 1)
+  const promoted = await deal(h, 1)
+  assert.deepEqual(promoted.entries.map((e) => e.id).sort(), entries.slice(6, 8).sort())
+  assign(2, 0)
+  await h.settle()
+  assert.equal(get(h, 'SELECT count(*) n FROM live_votes').n, 3)
+  assert.equal(get(h, 'SELECT count(*) n FROM rating_receipts').n, 4)
+  db.close()
+})
+
+test('an all-owned pool supports private preloading, a full-weight win, undo, a draw and replay', async () => {
+  const h = setup(undefined, 12)
+  h.db.prepare('UPDATE uploads SET owner=?').run(h.ids[0])
+  h.db.prepare('INSERT INTO original_members VALUES(2026,?)').run(h.ids[0])
+  const self = await request(h, 'avatar', 0, { pixels: Buffer.alloc(96 * 96 * 3, 118).toString('base64') })
+  const a = await deal(h)
+  assert(a.entries.every((e: any) => e.avatar.pixels === self.pixels))
+  const { crops } = await request(h, 'ahead', 0, { aid: a.id })
+  assert.equal(new Set([...crops, ...a.entries.map((e) => e.id)]).size, 8)
+  for (const shot of crops) {
+    for (const variant of ['crop', 'context']) {
+      await request(h, 'photo/' + shot + '/' + variant)
+      await request(h, 'photo/' + shot + '/' + variant, 1, undefined, 404)
+    }
+  }
+  const win = await vote(h, a, 'choice')
+  const pair = a.entries.map((e) => e.id)
+  const expected = fit(h.entries, [{ ...entry(pair[0]), a: pair[0], b: pair[1] }]).scores
+  for (const r of win.ratings) assert(Math.abs(r.score - expected.find((s) => s.id === r.id)!.score) < 1e-7)
+  const next = await deal(h)
+  assert.deepEqual(next.entries.map((e) => e.id).sort(), crops.slice(0, 2).sort())
+  await vote(h, a, 'undo')
+  const again = await deal(h)
+  same(a, again)
+  const tied = await vote(h, again, 'draw')
+  assert(tied.ratings.every((r: any) => r.change === 0))
+  same(next, await deal(h))
+  await h.settle()
+  assert.equal((await request(h, 'me')).count, 1)
+  assert.equal(get(h, 'SELECT count(*) n FROM live_votes WHERE is_draw=1').n, 1)
+  assert.equal(get(h, 'SELECT count(*) n FROM rating_receipts').n, 2)
+})
+
 test('original media and uploader avatars require explicit group membership even with enrollment on', async () => {
   const h = setup(undefined, 40)
   const add = h.db.prepare('INSERT INTO original_members VALUES(2026,?)')
   add.run(h.ids[0])
   const pixels = Buffer.alloc(96 * 96 * 3, 137).toString('base64')
   const current = await deal(h)
-  const shot = current.entries[0].shots[0]
+  const other = current.entries.find(
+    (e) => get(h, 'SELECT owner FROM uploads WHERE id=?', e.shots[0]).owner !== h.ids[0]
+  )
+  assert(other)
+  const shot = other.shots[0]
   const owner = String(get(h, 'SELECT owner FROM uploads WHERE id=?', shot).owner)
   const i = h.ids.indexOf(owner)
   const old = await request(h, 'me', i)
@@ -246,7 +334,10 @@ test('original media and uploader avatars require explicit group membership even
   const pic = await request(h, 'avatar', i, { pixels })
   assert.equal(pic.pixels, pixels)
   assert.deepEqual((await request(h, 'me', i)).avatar, pic)
-  assert.deepEqual((await request(h, 'ballot', 0, {})).entries[0].avatar, pic)
+  assert.deepEqual(
+    (await request(h, 'ballot', 0, {})).entries.find((e: any) => e.id === other.id).avatar,
+    pic
+  )
   assert.equal((await request(h, 'me')).avatar.pixels, null)
   assert(!JSON.stringify(await deal(h)).includes(owner))
   const ahead = (await request(h, 'ahead', 0, { aid: current.id })).crops
@@ -269,8 +360,9 @@ test('original media and uploader avatars require explicit group membership even
   assert.equal(await request(h, 'photo/' + shot + '/crop'), 'redacted')
   const redacted = await request(h, 'resume', 0, {})
   assert.equal(Buffer.from(redacted.crops[shot + '-context'], 'base64').toString(), 'redacted')
-  assert.equal(redacted.ballot.entries[0].avatar.pixels, null)
-  assert.notEqual(redacted.ballot.entries[0].avatar.seed, pic.seed)
+  const hidden = redacted.ballot.entries.find((e: any) => e.id === other.id).avatar
+  assert.equal(hidden.pixels, null)
+  assert.notEqual(hidden.seed, pic.seed)
   await request(h, 'photo/' + ahead[0] + '/context', 0, undefined, 404)
   const cleared = await request(h, 'avatar', i, { pixels: null })
   assert.notEqual(cleared.seed, pic.seed)
@@ -387,11 +479,9 @@ test('new photos join a running contest before the next vote without mutating hi
   assert.equal(report.stale, 0)
   assert.equal(restored.prepare('SELECT count(*) n FROM entries').get()!.n, 13)
   restored.close()
-  const own = await deal(h, 1)
-  assert(!own.entries.some((e) => e.id === id))
-  const fresh = await deal(h)
+  const fresh = await deal(h, 1)
   assert(fresh.entries.some((e) => e.id === id))
-  await vote(h, fresh)
+  await vote(h, fresh, 'draw', 1)
   await h.settle()
   const after = await request(h, 'detail?id=' + id)
   assert.equal(after.history.length, 1)

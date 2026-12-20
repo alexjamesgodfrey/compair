@@ -254,18 +254,6 @@ export async function replay(db: D1Database, y: number, changed: string[], resto
       y,
       ...ids
     )
-    const owned = await many<{ entry: string; owner: string }>(
-      db,
-      `SELECT s.entry,u.owner FROM shots s JOIN uploads u ON u.id=s.upload WHERE u.year=? AND u.owner IN (${ids.map(() => '?')})`,
-      y,
-      ...ids
-    )
-    const conflicts = new Set(owned.map((o) => o.owner + '|' + o.entry))
-    requireThat(
-      extra.every((x) => !conflicts.has(x.voter + '|' + x.a) && !conflicts.has(x.voter + '|' + x.b)),
-      409,
-      'This history contains votes on the member’s own plates. Resolve the attribution before restoring.'
-    )
     votes.push(...extra)
     votes.sort((a, b) => a.id - b.id)
   }

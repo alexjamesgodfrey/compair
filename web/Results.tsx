@@ -194,9 +194,10 @@ function MathNote({ data: d }: { data: Board }) {
           decisions or {config.ranking.provisionalVoters} distinct voters means the ranking is provisional.
         </p>
         <p>
-          Pairs first reach unseen plates and connect groups. We favor informative close calls, reserve one in{' '}
-          {config.ranking.exploreEvery} for wider coverage and give close leaders extra attention in the last{' '}
-          {config.ranking.finalHours} hours. Pairs only come back after an undo.
+          You can vote on your own plates. We rotate contributors, favor plates with fewer votes and give
+          recently shown plates a break. We look for close calls, reserve one in {config.ranking.exploreEvery}{' '}
+          for wider coverage and give close leaders extra attention in the last {config.ranking.finalHours}{' '}
+          hours. Pairs only come back after an undo.
         </p>
         <p>
           Similar personal ratings share the top spot. Agreement compares each voter with a refit excluding

@@ -23,7 +23,7 @@ test('both sides and all three preview slots rotate uploaders and keep each phot
   h.db.prepare('INSERT INTO original_members VALUES(2026,?)').run(h.ids[0])
   const owner = new Map<string, number>()
   for (const [i, entry] of h.entries.entries()) {
-    const member = i < 30 ? 1 : 2 + (i % 6)
+    const member = i < 30 ? 0 : 2 + (i % 6)
     owner.set(entry, member)
     h.db.prepare('UPDATE uploads SET owner=? WHERE id=?').run(h.ids[member], entry)
   }
@@ -33,6 +33,7 @@ test('both sides and all three preview slots rotate uploaders and keep each phot
     avatars.set(member, await ok(h, 'avatar', member, { pixels }))
   }
   const history: number[][] = []
+  const recentShots: string[][] = []
   const inspect = (slots: string[], previous: number[][]) => {
     const who = slots.map((id) => owner.get(id)!)
     assert.equal(new Set(who).size, 2)
@@ -45,6 +46,8 @@ test('both sides and all three preview slots rotate uploaders and keep each phot
     const b = await deal(h)
     const shots = ids(b)
     if (expected.length) assert.deepEqual(shots, expected.slice(0, 2).sort())
+    assert(shots.every((id: string) => !recentShots.slice(-2).flat().includes(id)))
+    recentShots.push(shots)
     history.push(inspect(shots, history))
     for (const entry of b.entries) {
       assert.deepEqual(entry.avatar, avatars.get(owner.get(entry.shots[0])))
@@ -61,28 +64,33 @@ test('both sides and all three preview slots rotate uploaders and keep each phot
   }
   assert.equal(h.db.prepare('SELECT COUNT(*) n FROM live_votes').get()!.n, 20)
   assert.equal(h.db.prepare('SELECT COUNT(*) n FROM rating_receipts').get()!.n, 20)
+  assert(history.some((pair) => pair.includes(0)))
 })
 
-test('the displayed shot sets the avatar while alternate uploaders still cannot vote on that entry', async () => {
-  const h = setup(undefined, 3)
+test('both the primary and alternate uploaders can vote and the displayed photo sets the avatar', async () => {
+  const h = setup(undefined, 2)
   h.db.prepare('INSERT INTO original_members VALUES(2026,?)').run(h.ids[0])
-  const [first, other, blocked] = h.entries
-  h.db.prepare('UPDATE uploads SET owner=? WHERE id=?').run(h.ids[1], other)
+  const [first, other] = h.entries
+  h.db.prepare('UPDATE uploads SET owner=? WHERE id=?').run(h.ids[0], other)
   // The original preview and the alternate share an entry, but have different senders.
   h.db.prepare('UPDATE shots SET ordinal=1 WHERE id=?').run(first)
   const primary = randomUUID()
   h.db.prepare("INSERT INTO uploads VALUES(?,2026,?,100,'now','','reviewed')").run(primary, h.ids[2])
   h.db.prepare("INSERT INTO shots VALUES(?,?,?,'[0,0,1,1]',0,1)").run(primary, first, primary)
-  const self = randomUUID()
-  h.db.prepare("INSERT INTO uploads VALUES(?,2026,?,101,'now','','reviewed')").run(self, h.ids[0])
-  h.db.prepare("INSERT INTO shots VALUES(?,?,?,'[0,0,1,1]',1,1)").run(self, blocked, self)
   const b = await deal(h)
   assert.deepEqual(ids(b), [primary, other].sort())
   for (const e of b.entries) {
-    const member = e.shots[0] === primary ? 2 : 1
+    const member = e.shots[0] === primary ? 2 : 0
     assert.deepEqual(e.avatar, (await ok(h, 'me', member)).avatar)
   }
-  assert.equal((await deal(h, 1)).done, true)
+  await choose(h, b)
+  for (const member of [1, 2]) {
+    const next = await deal(h, member)
+    assert.deepEqual(ids(next), ids(b))
+    await ok(h, 'vote', member, { kind: 'choice', aid: next.id, winner: first, idem: randomUUID() })
+  }
+  await h.settle()
+  assert.equal(h.db.prepare('SELECT COUNT(*) n FROM live_votes').get()!.n, 3)
 })
 
 test('three private crop pairs roll forward without exposing new context or recording a preview as a vote', async () => {
@@ -99,7 +107,6 @@ test('three private crop pairs roll forward without exposing new context or reco
     assert.equal((await h.send('photo/' + shot + '/crop')).status, 200)
     assert.equal((await h.send('photo/' + shot + '/context')).status, 404)
     assert.equal((await h.send('photo/' + shot + '/crop', 1)).status, 404)
-    assert.notEqual(h.db.prepare('SELECT owner FROM uploads WHERE id=?').get(shot)!.owner, h.ids[0])
   }
   assert.equal(
     (await h.send('vote', 0, { kind: 'choice', aid: b.id, winner: a.crops[0], idem: randomUUID() })).status,
@@ -134,13 +141,17 @@ test('queued entries expire, are rechecked after an attribution change, and cann
   const h = setup()
   const b = await deal(h)
   const { crops } = await warm(h, b.id)
-  h.db.prepare('UPDATE uploads SET owner=? WHERE id=?').run(h.ids[0], crops[0])
+  const oldOwner = h.db.prepare('SELECT owner FROM uploads WHERE id=?').get(crops[0])!.owner
+  h.db.prepare('UPDATE uploads SET owner=? WHERE id=?').run(
+    h.ids.find((id) => id !== oldOwner)!,
+    crops[0]
+  )
   assert.equal((await h.send('photo/' + crops[0] + '/crop')).status, 404)
   await ok(h, 'vote', 0, { kind: 'skip', aid: b.id, idem: randomUUID() })
   const next = await deal(h)
   assert.deepEqual(ids(next), crops.slice(2, 4).sort())
   const refill = await warm(h, next.id)
-  assert(!refill.crops.includes(crops[0]))
+  assert.deepEqual(refill.crops.slice(0, 2), crops.slice(4))
   h.db.exec('UPDATE upcoming SET expires=0')
   assert.equal((await h.send('photo/' + refill.crops[0] + '/crop')).status, 404)
   assert.equal((await warm(h, next.id)).crops.length, 6)

@@ -119,6 +119,12 @@ for (const engine of [chromium, webkit]) {
     await page.keyboard.press('s')
     await page.waitForTimeout(120)
     await check(next)
+    // The synthetic voter can also be one of the first photo contributors.
+    if (owners.includes(voter)) {
+      await post(voter, 'avatar', { pixels: null })
+      await page.reload()
+      await check(next)
+    }
     await button('Open menu').tap()
     await page.locator('.panel .alias').tap()
     const random = page.locator('.avatarEditor svg.avatar')

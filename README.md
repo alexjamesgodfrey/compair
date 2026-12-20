@@ -22,6 +22,7 @@ Open <http://127.0.0.1:5173>. Choose **Start voting**, **Explore rankings** or *
 - Each choice shows the entire photo and a plate close-up together. Tap either card or press the matching arrow key. Draw (D) counts as a tie. Undo (U) brings back the previous pair in its original order.
 - A signed-in refresh restores the current screen and any unexpired ballot. Anonymous reactions come from the displayed shot. After a choice, both ratings move from their previous values to the recorded new values. Reduced motion shows the final values immediately.
 - The browser prepares up to three pairs ahead, including both photos and close-ups for original members. After each round, keep voting or open the standings.
+- Everyone can vote on their own plates. These votes count equally. The picker balances exposure across plates, rotates contributors and avoids showing the same plate again in the next two matchups when possible.
 - The first ten active choices unlock rankings, activity and individual score histories. Undoing the tenth relocks them. The threshold is configurable.
 - The board shows coverage, provisional results, ties and score uncertainty. Voters can inspect opponents, member choices and their own agreement with the group. Contributor credit is optional.
 - In Account, shuffle the random racing helmet or upload a photo. Avatars accompany names in contributor standings, activity, vote histories and admin tools. Only the uploader and original group see a profile photo. Other voters see illustrations and redacted scenes.
