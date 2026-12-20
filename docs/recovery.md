@@ -4,9 +4,9 @@
 
 The daily schedule runs at 03:15 UTC. Mutable rows and the last row IDs of the append-only logs are captured in one D1 batch. History and snapshots are paged so the entire history need not fit in Worker memory. Each page is compressed and independently sealed with AES-256-GCM, a fresh random nonce and authenticated archive and part identifiers. The encrypted manifest is written last. An incomplete directory is not a backup.
 
-The archive includes attribution, membership, hashed identities, assignment and vote events, moderation history, reactions, rating receipts, snapshots and the score-history index. Short-lived network signals and rate counters are excluded. Maintain a separate protected copy of the approved images, local original submissions, key history and exact application release. Keep the encryption key outside the bucket.
+The archive includes attribution, membership, hashed identities, assignment and vote events, moderation history, reactions, rating receipts, snapshots, the score-history index, avatar thumbnails, original group access and undo state. Uploaded thumbnails are personal data. Removing a photo from the active profile does not erase older encrypted backups. Short-lived network signals and rate counters are excluded. Maintain a separate protected copy of the approved images, local original submissions, key history and exact application release. Keep the encryption key outside the bucket.
 
-Download one complete `backup/v2/<date>-<uuid>/` prefix into a private local directory, preserving its final directory name. Restore under the same release and model settings.
+Download one complete `backup/v2/<date>-<uuid>/` prefix into a private local directory, preserving its final directory name. Use matching model settings. The current restore command also accepts the previous archive format from before migration 0006. It treats every earlier choice as decisive, creates fresh random avatars and leaves original-photo access empty. Reapply the independently reviewed membership list only after verifying the private media.
 
 ```sh
 npm run restore -- --directory private/backups/ARCHIVE_ID --output private/recovered.db --key-file private/archive.key

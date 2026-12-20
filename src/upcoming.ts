@@ -16,13 +16,18 @@ const depth = 3
 // reservations, never as decisions or as pairs the voter has already seen.
 export async function schedule(db: D1Database, s: Season, v: string, now: number) {
   const y = s.year
-  const [catalog, active, held, history, own, restricted, provenance, pending] = await db.batch<
+  const [catalog, active, held, history, own, restricted, provenance, pending, replay] = await db.batch<
     Record<string, unknown>
   >([
     sql(db, idsQuery, y),
     sql(db, votesQuery, y),
-    sql(db, 'SELECT aid,lo,hi,voter FROM holds WHERE year=? AND expires>?', y, now),
-    sql(db, "SELECT a,b FROM events WHERE year=? AND voter=? AND kind='assign' ORDER BY id", y, v),
+    sql(db, 'SELECT aid,lo,hi,voter FROM current_holds WHERE year=? AND expires>?', y, now),
+    sql(
+      db,
+      "SELECT a,b FROM events WHERE year=? AND voter=? AND kind='assign' AND replay_of IS NULL ORDER BY id",
+      y,
+      v
+    ),
     sql(
       db,
       'SELECT DISTINCT entry FROM shots s JOIN uploads u ON u.id=s.upload WHERE u.year=? AND u.owner=?',
@@ -39,6 +44,12 @@ export async function schedule(db: D1Database, s: Season, v: string, now: number
       y
     ),
     sql(db, 'SELECT lo,hi,voter FROM upcoming WHERE year=? AND expires>? ORDER BY seq', y, now),
+    sql(
+      db,
+      `SELECT id,a,b FROM eligible_replays WHERE year=? AND voter=? ORDER BY priority DESC LIMIT 1`,
+      y,
+      v
+    ),
   ])
   requireThat(!restricted.results.length, 403, 'Voting is unavailable for this account.')
   const ids = catalog.results.map((r) => String(r.id)),
@@ -65,17 +76,23 @@ export async function schedule(db: D1Database, s: Season, v: string, now: number
     return pick(ids, votes, reservations, mine, authored, final, Math.random, model)
   }
   function promote() {
-    if (!queue.length) return select([...holds, ...previews]) ?? (previews.length ? select(holds) : null)
-    // Orient only when displayed, and recompute the prediction at the actual
-    // assignment watermark. A preview cannot be used to submit a vote.
-    const { lo, hi } = queue[0],
-      [a, b] = Math.random() < 0.5 ? [lo, hi] : [hi, lo]
+    const back = replay.results[0] as { id: number; a: string; b: string } | undefined
+    if (!back && !queue.length)
+      return select([...holds, ...previews]) ?? (previews.length ? select(holds) : null)
+    // Keep the original orientation on undo. Never count the displaced ballot
+    // as a new vote. Recompute its prediction at the new ledger watermark.
+    const [a, b] = back
+      ? [back.a, back.b]
+      : Math.random() < 0.5
+        ? [queue[0].lo, queue[0].hi]
+        : [queue[0].hi, queue[0].lo]
     const scores = fit(ids, votes, [], false).scores
     return {
       a,
       b,
       probability: sigmoid(scores.find((x) => x.id === a)!.s - scores.find((x) => x.id === b)!.s),
-      phase: 'preview',
+      phase: back ? 'replay' : 'preview',
+      replay: back?.id,
     }
   }
   function fill() {
@@ -113,10 +130,10 @@ export async function ahead(db: D1Database, s: Season, m: Member, aid: unknown) 
         sql(
           db,
           `INSERT OR IGNORE INTO upcoming(year,voter,lo,hi,expires)
-      SELECT h.year,h.voter,?,?,h.expires FROM holds h
+      SELECT h.year,h.voter,?,?,h.expires FROM current_holds h
       WHERE h.aid=? AND h.voter=? AND h.year=? AND h.expires>?
       AND (SELECT count(*) FROM upcoming q WHERE q.year=h.year AND q.voter=h.voter)<?
-      AND NOT EXISTS(SELECT 1 FROM holds x WHERE x.year=h.year AND x.lo=? AND x.hi=? AND x.expires>?)
+      AND NOT EXISTS(SELECT 1 FROM current_holds x WHERE x.year=h.year AND x.lo=? AND x.hi=? AND x.expires>?)
       AND NOT EXISTS(SELECT 1 FROM shots sh JOIN uploads u ON u.id=sh.upload WHERE u.owner=h.voter AND sh.entry IN (?,?))`,
           lo,
           hi,
@@ -139,7 +156,7 @@ export async function ahead(db: D1Database, s: Season, m: Member, aid: unknown) 
     `SELECT
     (SELECT id FROM shots WHERE entry=q.lo AND approved=1 ORDER BY ordinal,id LIMIT 1) AS first,
     (SELECT id FROM shots WHERE entry=q.hi AND approved=1 ORDER BY ordinal,id LIMIT 1) AS second
-    FROM upcoming q JOIN holds h ON h.year=q.year AND h.voter=q.voter
+    FROM upcoming q JOIN current_holds h ON h.year=q.year AND h.voter=q.voter
     WHERE h.aid=? AND q.year=? AND q.voter=? AND h.expires>? AND q.expires>?
     ORDER BY q.seq LIMIT ?`,
     aid,

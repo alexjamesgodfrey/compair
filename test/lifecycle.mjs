@@ -102,7 +102,10 @@ try {
   assert.equal(await btn('Export CSV').count(), 0)
   await nav('Vote')
   await ready()
-  await btn('Skip pair').click()
+  await btn('Draw').click()
+  await p.getByText(/9 more choices/).waitFor()
+  await ready()
+  await btn('Undo').click()
   await ready()
   await p.getByText(/10 more choices/).waitFor()
   tally()
@@ -165,7 +168,10 @@ try {
   assert(data.reactions.length > 0)
   assert(data.receipts.length >= data.summary.total)
   assert(!JSON.stringify(data).includes('+120255501'))
-  assert(data.events.some((x) => x.kind === 'skip') && data.events.some((x) => x.kind === 'undo'))
+  assert(
+    data.events.some((x) => x.kind === 'choice' && x.is_draw === 1 && x.winner === null) &&
+      data.events.some((x) => x.kind === 'undo')
+  )
   fs.writeFileSync('.cache/qa/fixture-export.json', JSON.stringify(data), { mode: 0o600 })
   const lookup = async (excluded) => {
     await p.getByLabel('Phone number', { exact: true }).fill('+12025550101')

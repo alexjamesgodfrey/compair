@@ -56,6 +56,8 @@ try {
     '/src/index.ts',
     '/config/competition.json',
     '/v1/test.webp',
+    '/v2/test.webp',
+    '/v2/test-context.webp',
     '/backup/v2/',
     '/site/a',
     '/assets/backdrop.webp/extra',

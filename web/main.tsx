@@ -25,6 +25,8 @@ import { Rankings, Activity, Detail } from './Results.tsx'
 import type { ActivityData, DetailData } from './Results.tsx'
 import { Admin } from './Admin.tsx'
 import './style.css'
+import './voting.css'
+import { Avatar, AvatarEditor } from './Avatar.tsx'
 import './entrance.css'
 const brand = (
   <a className="brand" aria-label={config.title + ' home'} href="/">
@@ -253,7 +255,16 @@ function Login({ info, done, bootError }: { info: Info; done: () => Promise<void
     </main>
   )
 }
-function Account({ me, save }: { me: Profile; save: (profile: Profile) => void }) {
+function Account({
+  me,
+  save,
+  change,
+}: {
+  me: Profile
+  save: (profile: Profile) => void
+  change: (profile: Profile) => void
+}) {
+  const [uploading, upload] = useState(false)
   const [consent, agree] = useState(me.consent),
     [credits, credit] = useState(me.credits)
   const { busy, error, run } = useAction()
@@ -264,6 +275,14 @@ function Account({ me, save }: { me: Profile; save: (profile: Profile) => void }
         <span className="sub">Display name</span>
         <strong>{me.alias}</strong>
       </div>
+      {!me.requiresConsent && me.avatar && (
+        <AvatarEditor
+          value={me.avatar}
+          onBusy={upload}
+          disabled={busy}
+          changed={(avatar) => change({ ...me, avatar })}
+        />
+      )}
       <form
         onSubmit={(e) => {
           e.preventDefault()
@@ -284,7 +303,7 @@ function Account({ me, save }: { me: Profile; save: (profile: Profile) => void }
           </label>
         )}
         <ErrorLine message={error} />
-        <Primary busy={busy} text={me.requiresConsent ? 'Start voting' : 'Save changes'} />
+        <Primary busy={busy || uploading} text={me.requiresConsent ? 'Start voting' : 'Save changes'} />
       </form>
       <details className="privacyNote">
         <summary>Privacy and fair play</summary>
@@ -337,7 +356,7 @@ function App() {
     if ((p === 'Activity' || p === 'Rankings') && !me?.unlocked) return
     initial.current = null
     if (me && page !== p) visit(me.id, me.year, p)
-    else remember({ detail: undefined, shot: undefined, expanded: false, dialog: 0, scroll: 0 })
+    else remember({ detail: undefined, shot: undefined, dialog: 0, scroll: 0 })
     open('')
     toggle(false)
     view(p)
@@ -366,7 +385,7 @@ function App() {
   useEffect(watchPosition, [])
   function selectDetail(id: string) {
     initial.current = null
-    remember({ detail: id, expanded: false, shot: 0, dialog: 0, detailCount: 30 })
+    remember({ detail: id, shot: 0, dialog: 0, detailCount: 30 })
     open(id)
   }
   useEffect(() => {
@@ -520,7 +539,8 @@ function App() {
   )
   const account = me && !me.requiresConsent && (
     <button title="Account" className="alias" onClick={() => go('Account')}>
-      {me.alias}
+      {me.avatar && <Avatar value={me.avatar} />}
+      <span>{me.alias}</span>
     </button>
   )
   const logged = me && !me.requiresConsent
@@ -614,6 +634,7 @@ function App() {
           {page === 'Account' ? (
             <Account
               me={me}
+              change={setMe}
               save={(m) => {
                 setMe(m)
                 view('Vote')

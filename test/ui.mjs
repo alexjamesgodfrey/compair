@@ -36,5 +36,5 @@ async function withServer(script, port, tests) {
   }
 }
 await build({ mode: 'integration', build: { outDir: '.cache/integration', emptyOutDir: true } })
-await withServer('test/local.ts', 4187, ['layouts', 'lifecycle', 'resume'])
+await withServer('test/local.ts', 4187, ['layouts', 'lifecycle', 'resume', 'ballot'])
 await withServer('scripts/demo.mjs', 5174, ['demo', 'entrance'])

@@ -114,7 +114,7 @@ export async function enroll(env: Env, season: Season, user: Identity) {
   // including on a parallel set of image requests. Never cache a permission.
   const active = await one<Member>(
     db,
-    `SELECT p.* FROM identities i
+    `SELECT p.*, EXISTS(SELECT 1 FROM original_members o WHERE o.person=p.id AND o.year=m.year) originals FROM identities i
     JOIN people p ON p.id=i.person
     JOIN clerk_accounts c ON c.person=p.id AND c.sub=?
     JOIN memberships m ON m.person=p.id AND m.year=?
@@ -188,6 +188,9 @@ export async function enroll(env: Env, season: Season, user: Identity) {
       'This account requires admin recovery.'
     )
   }
+  person.originals = Number(
+    !!(await one(db, 'SELECT 1 FROM original_members WHERE person=? AND year=?', person.id, season.year))
+  )
   return person
 }
 export async function getSeason(db: D1Database, year: number) {

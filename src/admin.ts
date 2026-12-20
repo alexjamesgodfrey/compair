@@ -58,7 +58,7 @@ export async function admin(
       const history = unlocked
         ? await many(
             db,
-            'SELECT id,kind,at,a,b,winner,aid,reason,duration FROM events WHERE year=? AND voter=? ORDER BY id DESC',
+            "SELECT id,CASE WHEN is_draw THEN 'draw' ELSE kind END kind,at,a,b,winner,aid,reason,duration FROM events WHERE year=? AND voter=? ORDER BY id DESC",
             y,
             target.id
           )
@@ -133,6 +133,7 @@ export async function admin(
       await db.batch([
         sql(db, 'UPDATE uploads SET owner=? WHERE owner=? AND year=?', target.id, source.id, y),
         sql(db, 'DELETE FROM holds WHERE voter=?', target.id),
+        sql(db, 'DELETE FROM replay_holds WHERE voter=?', target.id),
         audit('link contributor', target.id, why),
       ])
     }

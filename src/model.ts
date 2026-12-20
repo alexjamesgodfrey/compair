@@ -1,7 +1,8 @@
 import config from '../config/competition.ts'
 const settings = config.ranking
 const precision = 1 / settings.priorSD ** 2
-export const MODEL = 'bradley-terry-map/2',
+export const previousModel = 'bradley-terry-map/2'
+export const MODEL = 'bradley-terry-map/3',
   POLICY = 'coverage-information/3',
   TOL = settings.tolerance
 export const factor = settings.scale / Math.LN10
@@ -12,7 +13,7 @@ export type Vote = {
   voter: string
   a: string
   b: string
-  winner: string
+  winner: string | null
   at: number
   duration: number
   probability: number
@@ -26,6 +27,7 @@ export type Score = {
   score: number
   sd: number
   wins: number
+  draws: number
   games: number
   voters: number
   rank: number
@@ -70,20 +72,34 @@ export function fit(ids: string[], votes: Vote[], previous: Score[] = [], uncert
   if (ix.size !== n) throw Error('Duplicate entry')
   const games = vec(n),
     wins = vec(n),
+    draws = vec(n),
     voters = names.map(() => new Set<string>())
   const groups = new Map<number, number>()
+  // A draw supplies half the likelihood in each direction. It is one
+  // observation for the Hessian, coverage and voter counts, and zero wins.
+  function add(i: number, j: number, weight: number) {
+    const key = i * n + j
+    groups.set(key, (groups.get(key) || 0) + weight)
+  }
   for (const v of votes) {
-    const i = ix.get(v.winner),
-      j = ix.get(loser(v))
-    if (i == null || j == null || i === j || (v.winner !== v.a && v.winner !== v.b))
+    const i = ix.get(v.a),
+      j = ix.get(v.b)
+    if (i == null || j == null || i === j || (v.winner !== null && v.winner !== v.a && v.winner !== v.b))
       throw Error('Invalid outcome')
     games[i]++
     games[j]++
-    wins[i]++
     voters[i].add(v.voter)
     voters[j].add(v.voter)
-    const key = i * n + j
-    groups.set(key, (groups.get(key) ?? 0) + 1)
+    if (v.winner === null) {
+      draws[i]++
+      draws[j]++
+      add(i, j, 0.5)
+      add(j, i, 0.5)
+    } else {
+      const first = v.winner === v.a
+      wins[first ? i : j]++
+      add(first ? i : j, first ? j : i, 1)
+    }
   }
   const pairs = [...groups].sort((a, b) => a[0] - b[0]).map(([k, c]) => [Math.floor(k / n), k % n, c])
   // Minimize the negative log posterior by damped Newton steps. Use the
@@ -224,6 +240,7 @@ export function fit(ids: string[], votes: Vote[], previous: Score[] = [], uncert
         score,
         sd: uncertainty ? Math.sqrt(cov[i][i]) * factor : NaN,
         wins: wins[i],
+        draws: draws[i],
         games: games[i],
         voters: voters[i].size,
         rank: 0,
@@ -392,10 +409,10 @@ export function flags(votes: Vote[], who: string) {
   const hits: string[] = [],
     picks = new Map<string, number>(),
     peers = new Map<string, [number, number]>()
-  const choices = new Map(own.map((v) => [pair(v.a, v.b), v.winner]))
+  const choices = new Map(own.filter((v) => v.winner !== null).map((v) => [pair(v.a, v.b), v.winner]))
   if (own.filter((v) => v.duration < 320).length >= 3) hits.push('Repeated sub-320 ms responses')
   if (own.some((v, i) => i >= 9 && v.at - own[i - 9].at < 9000)) hits.push('Ten votes in under nine seconds')
-  for (const v of own) picks.set(v.winner, (picks.get(v.winner) || 0) + 1)
+  for (const v of own) if (v.winner !== null) picks.set(v.winner, (picks.get(v.winner) || 0) + 1)
   let support = 0
   for (const n of picks.values()) support = Math.max(support, n)
   if (own.length >= 10 && support / own.length > 0.45) hits.push('Concentrated support')
@@ -413,6 +430,7 @@ export function flags(votes: Vote[], who: string) {
     const byMember = new Map<string, Map<string, number>>(),
       all = new Map<string, number>()
     for (const v of votes) {
+      if (v.winner === null) continue
       let record = byMember.get(v.voter)
       if (!record) {
         record = new Map()
@@ -424,7 +442,7 @@ export function flags(votes: Vote[], who: string) {
       all.set(v.winner, (all.get(v.winner) ?? 0) + 1)
       all.set(lost, (all.get(lost) ?? 0) - 1)
     }
-    const mine = byMember.get(who)!
+    const mine = byMember.get(who) ?? new Map<string, number>()
     for (const [id, record] of byMember) {
       if (id === who) continue
       let unusual = 0,
@@ -443,7 +461,7 @@ export function flags(votes: Vote[], who: string) {
     }
   }
   for (const v of votes)
-    if (v.voter !== who && choices.has(pair(v.a, v.b))) {
+    if (v.winner !== null && v.voter !== who && choices.has(pair(v.a, v.b))) {
       const row = peers.get(v.voter) ?? [0, 0]
       row[0]++
       row[1] += Number(choices.get(pair(v.a, v.b)) === v.winner)

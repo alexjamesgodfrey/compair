@@ -1,15 +1,9 @@
 import config from '../config/competition.ts'
 import { useState, useEffect, useRef } from 'react'
 import { position, remember } from './navigation.ts'
-import {
-  ArrowDownTrayIcon,
-  ChevronRightIcon,
-  ArrowsPointingOutIcon,
-  ArrowLongRightIcon,
-} from '@heroicons/react/16/solid'
+import { ArrowDownTrayIcon, ChevronRightIcon, ArrowLongRightIcon } from '@heroicons/react/16/solid'
 import { call, explain } from './session.ts'
 import { Modal, Photo, when, ErrorLine, useAction, Delta } from './common.tsx'
-import { Context } from './Vote.tsx'
 import type { Board, PublicVote, Profile } from './common.tsx'
 import type { Score } from '../src/model.ts'
 type Select = (id: string) => void
@@ -112,9 +106,9 @@ export function Rankings({ data: d, open }: Data) {
           <>
             {tab === 'Most divisive' && (
               <p>
-                The closest win–loss splits with at least {config.ranking.provisionalGames} votes from{' '}
-                {config.ranking.provisionalVoters} people. This measures disagreement, separate from rating
-                uncertainty.
+                The closest win–loss splits, excluding draws, with at least {config.ranking.provisionalGames}{' '}
+                votes from {config.ranking.provisionalVoters} people. This measures disagreement, separate
+                from rating uncertainty.
               </p>
             )}
             <Rows list={list.slice(0, more ? undefined : 20)} data={d} open={open} />
@@ -138,7 +132,7 @@ function Rows({ list, data, open }: { list: Score[] } & Data) {
         <div>Rank</div>
         <div>Plate</div>
         <div className="mobileHide">Voters</div>
-        <div>W–L</div>
+        <div title="Wins, losses, draws">W–L–D</div>
         <div>Rating</div>
         <div />
       </div>
@@ -162,7 +156,7 @@ function Rows({ list, data, open }: { list: Score[] } & Data) {
             </div>
             <div className="mobileHide">{r.voters}</div>
             <div>
-              {r.wins}–{r.games - r.wins}
+              {r.wins}–{r.games - r.wins - r.draws}–{r.draws}
             </div>
             <strong>{r.games ? number(r.score) : '—'}</strong>
             <ChevronRightIcon />
@@ -185,9 +179,10 @@ function MathNote({ data: d }: { data: Board }) {
           {d.meta.settings?.scale ?? config.ranking.scale})).
         </p>
         <p>
-          Each change compares the fits immediately before and after that choice. We refit every active choice
-          together. The model minimizes the sum of log(1 + exp(loser skill − winner skill)) plus half the sum
-          of squared skills divided by prior variance. Rating equals{' '}
+          A draw gives each plate half a point in the fit. It counts once toward your round. Undo removes that
+          result and returns the same pair. Each change compares the fits immediately before and after that
+          choice. We refit every active choice together. The model minimizes the sum of log(1 + exp(loser
+          skill − winner skill)) plus half the sum of squared skills divided by prior variance. Rating equals{' '}
           {d.meta.settings?.base ?? config.ranking.base} + {d.meta.settings?.scale ?? config.ranking.scale} ×
           skill / ln(10).
         </p>
@@ -199,11 +194,12 @@ function MathNote({ data: d }: { data: Board }) {
         <p>
           Pairs first reach unseen plates and connect groups. We favor informative close calls, reserve one in{' '}
           {config.ranking.exploreEvery} for wider coverage and give close leaders extra attention in the last{' '}
-          {config.ranking.finalHours} hours. No pair repeats for a voter.
+          {config.ranking.finalHours} hours. Pairs only come back after an undo.
         </p>
         <p>
           Similar personal ratings share the top spot. Agreement compares each voter with a refit excluding
-          their choices, on pairs where both plates have independent evidence.
+          their choices, on pairs where both plates have independent evidence. Draws don’t count toward
+          agreement.
         </p>
         <p className="mono">
           {d.version} · {d.meta.policy} · Prior SD {d.meta.prior} · Tolerance {d.meta.tolerance} ·{' '}
@@ -226,24 +222,30 @@ export function Feed({ events, data, open }: { events: PublicVote[] } & Data) {
               {when(v.at)}
             </time>
           </div>
-          <div className="outcome">
-            {([v.winner, v.loser] as const).map((id, i) => (
+          <div className="outcome" data-draw={v.draw}>
+            {(v.draw ? [v.first, v.second] : [v.winner!, v.loser!]).map((id, i) => (
               <button
                 key={id}
                 onClick={() => open(id)}
-                aria-label={(i ? 'Lost' : 'Won') + ' · ' + data.cards[id]?.label}
+                aria-label={(v.draw ? 'Draw' : i ? 'Lost' : 'Won') + ' · ' + data.cards[id]?.label}
               >
                 <span className="thumb">
                   <Photo id={data.cards[id]?.shots[0]} alt="" />
                 </span>
                 <span className="resultLabel">{data.cards[id]?.label}</span>
-                <Delta value={i ? v.loserChange : v.winnerChange} />
+                <Delta
+                  value={v.draw ? (i ? v.secondChange : v.firstChange) : i ? v.loserChange : v.winnerChange}
+                />
               </button>
             ))}
           </div>
-          <span className="prob" title="Winner’s predicted chance when assigned">
-            {percent(v.chance)} expected
-          </span>
+          {v.draw ? (
+            <strong className="prob">Draw</strong>
+          ) : (
+            <span className="prob" title="Winner’s predicted chance when assigned">
+              {percent(v.chance!)} expected
+            </span>
+          )}
         </div>
       ))}
       {!events.length && <p className="empty">No choices yet.</p>}
@@ -350,7 +352,7 @@ export function Activity({ data, open, me, initial }: Data & { me: Profile; init
 }
 export type DetailData = {
   entry: Score
-  opponents: { id: string; chance: number; wins: number; games: number }[]
+  opponents: { id: string; chance: number; wins: number; draws: number; games: number }[]
   history: { at: number; score: number; id: string; cutoff: number }[]
   reactions: string[]
   timeline: { shot: number; at: number; action: 'add' | 'remove'; emoji: string }[]
@@ -365,10 +367,9 @@ export function Detail({
 }: Data & { id: string; close: () => void; initial?: DetailData }) {
   const first = useRef(!!initial)
   const [result, show] = useState<DetailData | undefined>(initial),
-    [context, set] = useState(() => !!position().expanded),
     [error, fail] = useState(''),
     [shot, changeShot] = useState(() => Math.min(position().shot || 0, d.cards[id].shots.length - 1))
-  useEffect(() => remember({ shot, expanded: context }), [shot, context])
+  useEffect(() => remember({ shot }), [shot])
   const { run, busy, error: cardError } = useAction()
   useEffect(() => {
     if (first.current) {
@@ -399,10 +400,10 @@ export function Detail({
         <p role="status">Loading plate…</p>
       ) : (
         <>
-          <button className="detailPhoto" onClick={() => set(true)} aria-label="Expand photo">
-            <Photo key={c.shots[shot]} id={c.shots[shot]} alt={c.label} loading="eager" />
-            <ArrowsPointingOutIcon />
-          </button>
+          <div className="detailPair" key={c.shots[shot]}>
+            <Photo context id={c.shots[shot]} alt={'Full photo of ' + c.label} loading="eager" />
+            <Photo id={c.shots[shot]} alt={c.label} loading="eager" />
+          </div>
           {c.shots.length > 1 && (
             <div className="actions">
               {c.shots.map((id, i) => (
@@ -417,7 +418,6 @@ export function Detail({
               ))}
             </div>
           )}
-          {context && <Context initial={shot} shots={c.shots} close={() => set(false)} />}
           <div className="titleRow">
             <h3>
               {x.games ? '#' + x.rank + ' · ' + number(x.score) + ' ± ' + number(x.sd) : 'No decisions yet'}
@@ -433,8 +433,9 @@ export function Detail({
           </div>
           <ErrorLine message={cardError} />
           <p>
-            {x.wins} {x.wins === 1 ? 'win' : 'wins'} · {x.games - x.wins}{' '}
-            {x.games - x.wins === 1 ? 'loss' : 'losses'} · {x.voters} {x.voters === 1 ? 'voter' : 'voters'}
+            {x.wins} {x.wins === 1 ? 'win' : 'wins'} · {x.games - x.wins - x.draws}{' '}
+            {x.games - x.wins - x.draws === 1 ? 'loss' : 'losses'} · {x.draws}{' '}
+            {x.draws === 1 ? 'draw' : 'draws'} · {x.voters} {x.voters === 1 ? 'voter' : 'voters'}
             {x.provisional ? ' · Provisional' : ''}
           </p>
           <h3>Rating history</h3>
@@ -448,7 +449,7 @@ export function Detail({
             <button className="simpleRow opponent" key={o.id} onClick={() => open(o.id)}>
               <strong>{d.cards[o.id].label}</strong>
               <div>
-                {o.wins}–{o.games - o.wins}
+                {o.wins}–{o.games - o.wins - o.draws}–{o.draws}
               </div>
               <div>{percent(o.chance)} chance now</div>
               <ChevronRightIcon />

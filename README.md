@@ -19,11 +19,12 @@ Open <http://127.0.0.1:5173>. Choose **Start voting**, **Explore rankings** or *
 
 ## What voters see
 
-- Voting shows two equally sized crops in random order. Tap either plate, open its context photo, skip or undo. The arrow keys choose a side. S skips and U undoes.
+- Each choice shows the entire photo and a plate close-up together. Tap either card or press the matching arrow key. Draw (D) counts as a tie. Undo (U) brings back the previous pair in its original order.
 - A signed-in refresh restores the current screen and any unexpired ballot. Anonymous reactions come from the displayed shot. After a choice, both ratings move from their previous values to the recorded new values. Reduced motion shows the final values immediately.
-- The browser prepares up to three pairs ahead. After each round, keep voting or open the standings.
+- The browser prepares up to three pairs ahead, including both photos and close-ups for original members. After each round, keep voting or open the standings.
 - The first ten active choices unlock rankings, activity and individual score histories. Undoing the tenth relocks them. The threshold is configurable.
 - The board shows coverage, provisional results, ties and score uncertainty. Voters can inspect opponents, member choices and their own agreement with the group. Contributor credit is optional.
+- In Account, shuffle the random racing helmet or upload a photo. Only original members see uploader avatars and the separately authorized full photos. Other members see reviewed, redacted versions.
 - The organizer can invite people, open enrollment, preview corrections, restore excluded votes, inspect revisions and download a ranked sequence.
 
 Compair uses a regularized Bradley–Terry model on the Elo scale. Every displayed vote change compares the complete fit immediately before that event with the complete fit immediately after it. The [ranking notes](docs/ranking.md) describe the algorithm and its limitations.

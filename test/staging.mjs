@@ -25,6 +25,8 @@ try {
     '/api/ballot',
     '/api/admin/export',
     '/v1/sample.webp',
+    '/v2/sample.webp',
+    '/api/avatar',
     '/.env',
   ]) {
     const r = await mf.dispatchFetch('https://stage.test' + path)

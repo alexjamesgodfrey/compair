@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { strict as assert } from 'node:assert'
 import { tables, mutable, version } from '../src/backup.ts'
-import { fit, MODEL } from '../src/model.ts'
+import { fit, MODEL, previousModel } from '../src/model.ts'
 import type { Vote, Score } from '../src/model.ts'
 import { votesQuery, idsQuery } from '../src/ledger.ts'
 
@@ -44,7 +44,12 @@ export function restoreArchive(
   assert(
     index.id === id && index.version === version && Number.isSafeInteger(index.parts) && index.parts >= 1
   )
-  assert.deepEqual(Object.keys(index.counts).sort(), tables.slice().sort())
+  // Early v2 archives predate draws, replays and avatars. Only accept
+  // their precise old schema, never a partial modern archive.
+  const legacy = !Object.hasOwn(index.counts, 'avatars')
+  const extension = ['avatars', 'original_members', 'replay_queue', 'replay_holds']
+  const included = tables.filter((t) => !legacy || !extension.includes(t))
+  assert.deepEqual(Object.keys(index.counts).sort(), included.slice().sort())
   db.exec('PRAGMA foreign_keys=ON; BEGIN IMMEDIATE;')
   try {
     for (const f of readdirSync(migrations)
@@ -56,32 +61,46 @@ export function restoreArchive(
       .all()
     for (const t of triggers) db.exec('DROP TRIGGER "' + t.name + '"')
     db.exec('DELETE FROM seasons')
+    // A queued replay can reference an event in a later authenticated log page.
+    db.exec('PRAGMA defer_foreign_keys=ON')
     for (let i = 0; i < index.parts; i++) {
       const block: Record<string, RecordRow[]> = decrypt(String(i) + '.enc')
-      if (i === 0) assert.deepEqual(Object.keys(block), mutable)
+      if (i === 0)
+        assert.deepEqual(
+          Object.keys(block),
+          mutable.filter((t) => included.includes(t))
+        )
       for (const [name, rows] of Object.entries(block)) {
-        assert(tables.includes(name) && Array.isArray(rows))
+        assert(included.includes(name) && Array.isArray(rows))
         const fields = db
           .prepare('PRAGMA table_info(' + name + ')')
           .all()
           .map((r) => String(r.name))
         const insert = db.prepare('INSERT INTO ' + name + ' VALUES(' + fields.map(() => '?').join(',') + ')')
         for (const row of rows) {
-          assert.equal(Object.keys(row).length, fields.length)
+          if (legacy && name === 'events') {
+            row.is_draw = 0
+            row.replay_of = null
+          }
+          assert.deepEqual(Object.keys(row).sort(), fields.slice().sort())
           insert.run(...fields.map((field) => row[field]))
         }
       }
     }
+    if (legacy) db.exec('INSERT INTO avatars(person) SELECT id FROM people')
     for (const t of triggers) db.exec(String(t.sql))
-    for (const name of tables)
+    for (const name of included)
       assert.equal(
         db.prepare('SELECT count(*) n FROM ' + name).get()?.n,
         index.counts[name],
         'Invalid count for ' + name
       )
-    db.prepare(
-      'DELETE FROM holds WHERE expires<=? OR year IN (SELECT year FROM seasons WHERE active=0 OR closes<=?)'
-    ).run(Date.now(), Date.now())
+    for (const table of ['holds', 'replay_holds'])
+      db.prepare(
+        'DELETE FROM ' +
+          table +
+          ' WHERE expires<=? OR year IN (SELECT year FROM seasons WHERE active=0 OR closes<=?)'
+      ).run(Date.now(), Date.now())
     assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), [])
     assert.equal(db.prepare('PRAGMA integrity_check').get()?.integrity_check, 'ok')
     assert.equal(
@@ -118,17 +137,23 @@ export function restoreArchive(
         votes.map((x) => x.id),
         history
       )
-      if (prior.version === MODEL) {
+      if (prior.version === MODEL || prior.version === previousModel) {
         const scores = fit(ids, votes as unknown as Vote[]).scores
         const original: Score[] = JSON.parse(String(prior.scores))
         assert.equal(original.length, scores.length)
+        const byId = new Map(original.map((s) => [s.id, s]))
         assert(
-          scores.every(
-            (s, i) =>
-              s.id === original[i].id &&
-              s.rank === original[i].rank &&
-              Math.abs(s.score - original[i].score) < 1e-6
-          ),
+          scores.every((s) => {
+            const stored = byId.get(s.id)
+            return (
+              stored &&
+              s.rank === stored.rank &&
+              s.games === stored.games &&
+              s.wins === stored.wins &&
+              s.draws === (stored.draws ?? 0) &&
+              Math.abs(s.score - stored.score) < 1e-6
+            )
+          }),
           'Use the model configuration from the archived release.'
         )
         checked++

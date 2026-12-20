@@ -135,7 +135,12 @@ test('verified bootstrap restores the current pair, completed round, activity, r
   assert.equal(state.page, 'Vote')
   assert(!state.board && !state.activity)
   assert.equal(state.me.count, 0)
-  assert.deepEqual(Object.keys(state.crops).sort(), ids(state.ballot))
+  assert.deepEqual(
+    Object.keys(state.crops).sort(),
+    ids(state.ballot)
+      .flatMap((id: string) => [id, id + '-context'])
+      .sort()
+  )
   const again = await ok(h, 'resume', 1, { ...v, page: 'Rankings', detail: h.entries[0] })
   assert.equal(again.page, 'Vote')
   assert.deepEqual(again.ballot, state.ballot)

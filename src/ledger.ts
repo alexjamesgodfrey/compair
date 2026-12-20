@@ -32,7 +32,7 @@ export async function ballot(db: D1Database, s: Season, m: Member) {
     const now = Date.now()
     let event = await one<Assignment>(
       db,
-      "SELECT e.* FROM holds h JOIN events e ON e.aid=h.aid AND e.kind='assign' WHERE h.year=? AND h.voter=? AND h.expires>?",
+      "SELECT e.* FROM current_holds h JOIN events e ON e.aid=h.aid AND e.kind='assign' WHERE h.year=? AND h.voter=? AND h.expires>?",
       y,
       v,
       now + 500
@@ -45,8 +45,8 @@ export async function ballot(db: D1Database, s: Season, m: Member) {
       try {
         event = await one<Assignment>(
           db,
-          `INSERT INTO events(year,voter,kind,aid,idem,a,b,policy,probability,predicted_by,expires,fit_through,model)
-     VALUES(?,?,'assign',?,?,?,?,?,?,?,?,?,?) RETURNING *`,
+          `INSERT INTO events(year,voter,kind,aid,idem,a,b,policy,probability,predicted_by,expires,fit_through,model,replay_of)
+     VALUES(?,?,'assign',?,?,?,?,?,?,?,?,?,?,?) RETURNING *`,
           y,
           v,
           aid,
@@ -58,25 +58,43 @@ export async function ballot(db: D1Database, s: Season, m: Member) {
           source.cutoff === source.mark ? source.id : null,
           Math.min(s.closes, now + 300000),
           source.mark,
-          MODEL
+          MODEL,
+          'replay' in x ? (x.replay ?? null) : null
         )
       } catch (e) {
-        if (/UNIQUE/.test(String(e))) continue
+        if (/UNIQUE|stale replay|reserved ballot/.test(String(e))) continue
         throw e
       }
     }
     if (!event) continue
-    const rows = await many<{ id: string; entry: string; reactions: string }>(
+    const rows = await many<{
+      id: string
+      entry: string
+      reactions: string
+      seed: string
+      pixels: string | null
+    }>(
       db,
-      'SELECT sh.id,sh.entry,u.reactions FROM shots sh JOIN uploads u ON u.id=sh.upload JOIN entries e ON e.id=sh.entry WHERE sh.entry IN (?,?) AND sh.approved=1 AND e.live=1 ORDER BY sh.ordinal,sh.id',
+      `SELECT sh.id,sh.entry,u.reactions, v.seed,CASE WHEN ?=1 THEN v.pixels END AS pixels FROM shots sh
+      JOIN uploads u ON u.id=sh.upload JOIN avatars v ON v.person=u.owner JOIN entries e ON e.id=sh.entry
+      WHERE sh.entry IN (?,?) AND sh.approved=1 AND e.live=1 ORDER BY sh.ordinal,sh.id`,
+      Number(!!m.originals),
       event.a,
       event.b
     )
-    const entries = [event.a, event.b].map((id) => ({
-      id,
-      shots: rows.filter((r) => r.entry === id).map((r) => r.id),
-      reactions: reactionGlyphs(rows.find((r) => r.entry === id)?.reactions ?? ''),
-    }))
+    const entries = [event.a, event.b].map((id) => {
+      const shots = rows.filter((r) => r.entry === id),
+        primary = shots[0]
+      return {
+        id,
+        shots: shots.map((r) => r.id),
+        reactions: reactionGlyphs(primary?.reactions ?? ''),
+        avatar: primary && {
+          seed: m.originals ? primary.seed : primary.id.replaceAll('-', '').slice(-24),
+          pixels: primary.pixels,
+        },
+      }
+    })
     requireThat(
       entries.every((x) => x.shots.length),
       409,
@@ -90,7 +108,7 @@ export async function respond(
   db: D1Database,
   s: Season,
   m: Member,
-  kind: 'choice' | 'skip' | 'undo',
+  kind: 'choice' | 'draw' | 'skip' | 'undo',
   aid: string,
   winner: string | null,
   idem: string
@@ -101,7 +119,7 @@ export async function respond(
   const previous = () =>
     one<{ id: number; kind: string; aid: string; winner: string | null }>(
       db,
-      'SELECT id,kind,aid,winner FROM events WHERE year=? AND voter=? AND idem=?',
+      "SELECT id,CASE WHEN is_draw THEN 'draw' ELSE kind END AS kind,aid,winner FROM events WHERE year=? AND voter=? AND idem=?",
       s.year,
       m.id,
       idem
@@ -131,11 +149,11 @@ export async function respond(
   try {
     const row = await one<{ id: number }>(
       db,
-      `INSERT INTO events(year,voter,kind,aid,idem,a,b,winner,policy,probability,predicted_by,fit_through,model,duration)
-  VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,max(0,CAST((julianday('now')-2440587.5)*86400000+0.5 AS INTEGER)-?)) RETURNING id`,
+      `INSERT INTO events(year,voter,kind,aid,idem,a,b,winner,policy,probability,predicted_by,fit_through,model,is_draw,duration)
+  VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,max(0,CAST((julianday('now')-2440587.5)*86400000+0.5 AS INTEGER)-?)) RETURNING id`,
       s.year,
       m.id,
-      kind,
+      kind === 'draw' ? 'choice' : kind,
       aid,
       idem,
       a.a,
@@ -146,6 +164,7 @@ export async function respond(
       a.predicted_by,
       a.fit_through ?? null,
       a.model ?? null,
+      Number(kind === 'draw'),
       a.at
     )
     return row!.id

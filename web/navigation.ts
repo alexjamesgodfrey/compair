@@ -7,7 +7,6 @@ type Position = {
   page: Page
   detail?: string
   shot?: number
-  expanded?: boolean
   memberVote?: number
   all?: boolean
   tab?: string
@@ -15,7 +14,6 @@ type Position = {
   listCount?: number
   detailCount?: number
   pair?: string
-  side?: number
   continued?: string | null
   pending?: string
   scroll?: number

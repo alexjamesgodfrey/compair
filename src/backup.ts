@@ -14,6 +14,10 @@ export const mutable = [
   'shots',
   'reaction_events',
   'holds',
+  'avatars',
+  'original_members',
+  'replay_queue',
+  'replay_holds',
 ]
 export const pages = { events: 900, audit: 500, snapshots: 24, rating_history: 160, rating_receipts: 1000 }
 export const tables = [...mutable, ...Object.keys(pages)]

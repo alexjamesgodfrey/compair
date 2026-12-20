@@ -126,6 +126,7 @@ async function start() {
       ])
       db.run('INSERT INTO identities(hash,person) VALUES(?,?)', [hash, id])
       db.run('INSERT INTO memberships VALUES(?,?)', [year, id])
+      db.run('INSERT INTO original_members VALUES(?,?)', [year, id])
     }
   if (!saved)
     for (let i = 0; i < labels.length; i++) {

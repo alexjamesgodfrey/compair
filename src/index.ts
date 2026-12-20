@@ -3,6 +3,7 @@ declare const __STATIC_BODY__: Record<string, string>
 const embedded: Record<string, string> = typeof __STATIC_BODY__ === 'undefined' ? {} : __STATIC_BODY__
 declare const __STATIC_MANIFEST__: Record<string, StaticFile>
 import { receipt, recoverReceipts } from './receipts.ts'
+import { avatar, changeAvatar } from './avatar.ts'
 import { admin } from './admin.ts'
 import { backup } from './backup.ts'
 import { activity, detail, exportData, publicBoard, results, signals } from './board.ts'
@@ -62,6 +63,7 @@ export async function api(
     db = env.DB,
     post = request.method === 'POST'
   requireThat(['GET', 'POST'].includes(request.method), 405, 'Unsupported method.')
+  const maxBody = route === 'avatar' ? 38_000 : 8192
   if (post) {
     requireThat(
       request.headers.get('Origin') === env.ORIGIN &&
@@ -69,10 +71,23 @@ export async function api(
       403,
       'Invalid request origin.'
     )
-    requireThat(Number(request.headers.get('Content-Length') || 0) < 8192, 413)
+    requireThat(Number(request.headers.get('Content-Length') || 0) < maxBody, 413)
   }
-  const payload = post ? await request.text() : '{}'
-  requireThat(payload.length < 8192, 413)
+  let payload = '{}'
+  if (post && request.body) {
+    const reader = request.body.getReader(),
+      decoder = new TextDecoder()
+    payload = ''
+    let size = 0
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      size += value.byteLength
+      requireThat(size < maxBody, 413)
+      payload += decoder.decode(value, { stream: true })
+    }
+    payload += decoder.decode()
+  }
   let body
   try {
     body = JSON.parse(payload)
@@ -134,6 +149,8 @@ export async function api(
     ])
     return {
       alias: m.alias,
+      originals: !!m.originals,
+      avatar: await avatar(db, m.id),
       id: m.id,
       consent: !!m.consent,
       requiresConsent,
@@ -162,32 +179,50 @@ export async function api(
     if (requiresConsent) page = 'Account'
     const base = { me, page, now: Date.now() }
     if (page === 'Vote' && !me.closed && !me.restricted) {
-      // A reload during the last receipt must land on the completed round.
-      if (count && count % config.unlock === 0 && (!same || body.continued !== me.last))
+      // A tenth answer completes a round even if it left a displaced pair
+      // in the queue. Undoing the eleventh instead returns to that ballot.
+      if (
+        count &&
+        count % config.unlock === 0 &&
+        (!same || body.continued !== me.last) &&
+        !(await one(
+          db,
+          `SELECT 1 FROM (SELECT kind FROM events WHERE year=? AND voter=?
+             AND kind IN ('choice','undo') ORDER BY id DESC LIMIT 1) WHERE kind='undo'
+           UNION ALL SELECT 1 FROM current_holds WHERE year=? AND voter=? AND expires>? LIMIT 1`,
+          y,
+          m.id,
+          y,
+          m.id,
+          Date.now()
+        ))
+      )
         return json({ ...base, round: true })
       await budget(db, 'ballot:' + m.id, 100, 60000)
       const current = await ballot(db, s, m)
       const crops: Record<string, string> = {}
       if (current.entries)
         await Promise.all(
-          current.entries.map(async (e) => {
-            const id = e.shots[0]
-            try {
-              const obj = await env.MEDIA.get('v1/' + id + '.webp')
-              if (obj && !(obj.size > 512 * 1024)) {
-                const bytes = new Uint8Array(await new Response(obj.body).arrayBuffer())
-                if (bytes.toBase64) crops[id] = bytes.toBase64()
-                else {
-                  let raw = ''
-                  for (let i = 0; i < bytes.length; i += 8192)
-                    raw += String.fromCharCode(...bytes.subarray(i, i + 8192))
-                  crops[id] = btoa(raw)
+          current.entries.flatMap((e) =>
+            [false, true].map(async (context) => {
+              const id = e.shots[0] + (context ? '-context' : '')
+              try {
+                const obj = await env.MEDIA.get((m.originals ? 'v2/' : 'v1/') + id + '.webp')
+                if (obj && !(obj.size > 512 * 1024)) {
+                  const bytes = new Uint8Array(await new Response(obj.body).arrayBuffer())
+                  if (bytes.toBase64) crops[id] = bytes.toBase64()
+                  else {
+                    let raw = ''
+                    for (let i = 0; i < bytes.length; i += 8192)
+                      raw += String.fromCharCode(...bytes.subarray(i, i + 8192))
+                    crops[id] = btoa(raw)
+                  }
                 }
+              } catch {
+                // Fall back to the ordinary authorized image request.
               }
-            } catch {
-              // Fall back to the ordinary authorized image request.
-            }
-          })
+            })
+          )
         )
       return json({ ...base, ballot: current, crops })
     }
@@ -227,6 +262,7 @@ export async function api(
     return json({ ok: true })
   }
   requireThat(!requiresConsent, 403, 'Acknowledge vote visibility first.')
+  if (route === 'avatar' && post) return json(await changeAvatar(db, m.id, body))
   if (route === 'ahead' && post) {
     await budget(db, 'ahead:' + m.id, 100, 60000)
     return json(await ahead(db, s, m, body.aid))
@@ -237,7 +273,7 @@ export async function api(
   }
   if (route === 'vote' && post) {
     await budget(db, 'write:' + m.id, 80, 60000)
-    requireThat(['choice', 'skip', 'undo'].includes(body.kind))
+    requireThat(['choice', 'draw', 'skip', 'undo'].includes(body.kind))
     const id = await respond(db, s, m, body.kind, body.aid, body.winner ?? null, body.idem)
     const net = await network(env, request)
     const signal = sql(
@@ -255,7 +291,7 @@ export async function api(
     )
     const [total, feedback] = await Promise.all([
       countVotes(db, y, m.id),
-      body.kind === 'choice' ? receipt(db, y, id) : null,
+      body.kind === 'choice' || body.kind === 'draw' ? receipt(db, y, id) : null,
     ])
     return json({ id, count: total, ...feedback })
   }
@@ -269,7 +305,7 @@ export async function api(
     const found = await one(
       db,
       `SELECT 1 FROM shots t JOIN entries e ON e.id=t.entry WHERE e.year=? AND e.live=1 AND t.approved=1 AND t.id=?
-      AND (? OR EXISTS(SELECT 1 FROM holds h WHERE h.year=e.year AND h.voter=? AND h.expires>?
+      AND (? OR EXISTS(SELECT 1 FROM current_holds h WHERE h.year=e.year AND h.voter=? AND h.expires>?
         AND EXISTS(SELECT 1 FROM seasons z WHERE z.year=e.year AND z.active=1 AND z.closes>?)
         AND NOT EXISTS(SELECT 1 FROM excluded x WHERE x.year=e.year AND x.voter=h.voter)
         AND (e.id IN(h.lo,h.hi) OR (
@@ -283,11 +319,13 @@ export async function api(
       m.id,
       Date.now(),
       Date.now(),
-      Number(variant === 'crop'),
+      Number(variant === 'crop' || !!m.originals),
       Date.now()
     )
     requireThat(found, 404, 'Image unavailable.')
-    const obj = await env.MEDIA.get('v1/' + id + (variant === 'context' ? '-context' : '') + '.webp')
+    const obj = await env.MEDIA.get(
+      (m.originals ? 'v2/' : 'v1/') + id + (variant === 'context' ? '-context' : '') + '.webp'
+    )
     requireThat(obj, 404, 'Image unavailable.')
     return new Response(obj.body, { headers: { 'Content-Type': 'image/webp' } })
   }
@@ -377,7 +415,7 @@ export default {
     }
     const now = Date.now()
     await db.batch(
-      ['holds', 'upcoming', 'limits', 'signals'].map((t) =>
+      ['holds', 'replay_holds', 'upcoming', 'limits', 'signals'].map((t) =>
         sql(db, 'DELETE FROM ' + t + ' WHERE expires<=?', now)
       )
     )

@@ -6,7 +6,10 @@ import { api, explain } from './session.ts'
 import type { Crops } from './crops.ts'
 import type { Score } from '../src/model.ts'
 import type { Catalog } from '../src/types.ts'
+import type { Avatar as Picture } from '../src/avatar.ts'
 export type Profile = {
+  avatar: Picture
+  originals: boolean
   id: string
   alias: string
   credits: boolean
@@ -42,15 +45,20 @@ export type Board = {
 }
 export type Ballot = {
   id: string
-  entries: { id: string; shots: string[]; reactions: string[] }[]
+  entries: { id: string; shots: string[]; reactions: string[]; avatar: Picture }[]
   expires: number
   done?: boolean
 }
 export type PublicVote = {
   alias: string
-  winner: string
-  loser: string
-  chance: number
+  first: string
+  second: string
+  firstChange: number | null
+  secondChange: number | null
+  draw: boolean
+  winner: string | null
+  loser: string | null
+  chance: number | null
   id: number
   at: number
   winnerChange: number | null
@@ -130,7 +138,7 @@ export function Photo({
   ready.current = onReady
   const failure = useRef(onFailure)
   failure.current = onFailure
-  const [source, setSource] = useState(() => pool?.ready(id) || ''),
+  const [source, setSource] = useState(() => pool?.ready(id, context) || ''),
     [failed, fail] = useState(false),
     [retry, reset] = useState(0)
   useEffect(() => {
@@ -138,7 +146,7 @@ export function Photo({
       url = '',
       observer: IntersectionObserver | undefined,
       timer = 0
-    setSource(pool?.ready(id) || '')
+    setSource(pool?.ready(id, context) || '')
     fail(false)
     function unavailable() {
       if (!live) return
@@ -152,7 +160,7 @@ export function Photo({
     async function load() {
       try {
         if (pool) {
-          const src = await pool.load(id)
+          const src = await pool.load(id, context)
           if (live) setSource(src)
           return
         }
@@ -202,7 +210,7 @@ export function Photo({
       }}
       onError={() => {
         if (source) {
-          pool?.discard(id)
+          pool?.discard(id, context)
           fail(true)
           failure.current?.()
         }
@@ -254,7 +262,8 @@ export function PrivacyNote() {
       </p>
       <p>
         After {config.unlock} choices, voters can see names, votes and plate ratings. Contributor credit is
-        optional. Photo context is blurred. Messages reactions are shown without names.
+        optional. Original group members can see full photos and uploader avatars. Other voters see redacted
+        context. Messages reactions appear without names.
       </p>
       <p>
         Each number has one history. We review unusual voting speeds, patterns and rating shifts. A keyed

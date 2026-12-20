@@ -70,19 +70,19 @@ for (const engine of [chromium, webkit]) {
     assert.equal(await page.locator('.tapbacks').count(), 2)
     assert.equal(await page.getByText('Before you vote').count(), 0)
     const first = (await state()).pair
-    await btn('Expand second photo').click()
-    await page.locator('.context img.loaded').waitFor()
-    await reload(() => page.locator('.context img.loaded').waitFor())
+    assert.equal(await page.locator('.choose .scene img.loaded').count(), 2)
+    assert.equal(await page.locator('.choose .plateFrame img.loaded').count(), 2)
+    await reload(ready)
     assert.equal((await state()).pair, first)
-    await btn('Close').click()
     await ready()
     const time = await reload(ready)
     assert.equal((await state()).pair, first)
-    assert.equal(await page.locator('.choose img[src^="data:image/webp;"]').count(), 2)
-    await page.waitForFunction(() => window.probe.decodes >= 6)
+    assert.equal(await page.locator('.choose img[src^="data:image/webp;"]').count(), 4)
+    await page.waitForFunction(() => window.probe.decodes >= 12)
     const preloaded = queued.at(-1)
     assert.equal(preloaded.length, 6)
-    for (const shot of preloaded) assert(requests.includes('/api/photo/' + shot + '/crop'))
+    for (const shot of preloaded)
+      for (const kind of ['crop', 'context']) assert(requests.includes('/api/photo/' + shot + '/' + kind))
     for (let i = 0; i < 3; i++) {
       const answer = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/vote')
       const next = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/ballot')
@@ -106,18 +106,30 @@ for (const engine of [chromium, webkit]) {
             value = x.querySelector('.ratingFlash').getBoundingClientRect(),
             reaction = x.querySelector('.tapbacks').getBoundingClientRect(),
             card = x.getBoundingClientRect()
+          const overlaps = (a, b) =>
+            a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top
           return [
-            i ? frame.right - value.right : value.left - frame.left,
-            frame.bottom - value.bottom,
+            Math.min(value.left - card.left, card.right - value.right),
+            card.bottom - value.bottom,
             reaction.top - card.top,
-            i ? card.right - reaction.right : reaction.left - card.left,
-            (value.width * value.height) / (frame.width * frame.height),
+            card.right - reaction.right,
+            overlaps(frame, value) || overlaps(frame, reaction),
+            overlaps(value, reaction),
           ]
         })
       )
-      for (const [x, y, top, side, area] of positions)
+      for (const [x, y, top, side, covered, clash] of positions)
         assert(
-          x > 0 && x < 19 && y > 0 && y < 19 && top > 0 && top < 25 && side > 0 && side < 25 && area < 0.22,
+          x > 0 &&
+            x < 20 &&
+            y > 0 &&
+            y < 20 &&
+            top > 0 &&
+            top < 25 &&
+            side > 0 &&
+            side < 25 &&
+            !covered &&
+            !clash,
           JSON.stringify(positions)
         )
       await ready()
@@ -128,11 +140,12 @@ for (const engine of [chromium, webkit]) {
       }
       assert.equal(samples.gaps, 0, 'blank image during transition')
       for (const id of preloaded.slice(i * 2, i * 2 + 2))
-        assert.equal(
-          requests.filter((p) => p === '/api/photo/' + id + '/crop').length,
-          1,
-          'duplicate crop download'
-        )
+        for (const variant of ['crop', 'context'])
+          assert.equal(
+            requests.filter((p) => p === '/api/photo/' + id + '/' + variant).length,
+            1,
+            'duplicate ' + variant + ' download'
+          )
     }
     for (let i = 3; i < 10; i++) {
       await ready()
@@ -208,7 +221,7 @@ for (const engine of [chromium, webkit]) {
       engine.name(),
       'resume',
       time +
-        'ms on loopback, six predecoded crops, no repeated downloads or blank frames, animated receipts, reload at unlock, round, details, filters, scroll, undo and immediate keyboard vote passed'
+        'ms on loopback, twelve predecoded scenes and crops, no repeated downloads or blank frames, animated receipts, reload at unlock, round, details, filters, scroll, undo and immediate keyboard vote passed'
     )
   } catch (e) {
     console.log(engine.name(), errors.slice(0, 3), requests.map((x) => x.split('/')[2]).slice(-18))

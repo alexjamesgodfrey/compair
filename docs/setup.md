@@ -52,10 +52,18 @@ npm run seed -- --input private/intake.json --key-file private/phone.key --outpu
 
 This command validates input and writes an insert-only SQL file plus a `v1` directory with random filenames. It makes no cloud changes. Inspect the output in an empty local database before importing. Transfer the reviewed objects under the same `v1/` keys to the private bucket. Apply the seed once to the matching empty contest before its first snapshot. Preserve the private manifest, source IDs, attribution and originals locally. The optional `reaction_events` table accepts upload ID, ordinal, timestamp in milliseconds, action and emoji. Omit reaction author identities.
 
+## Optional original group photos
+
+For a group whose existing members can view unredacted originals, put a separate set of metadata-free WebPs under `v2/` in the same private bucket. Match every approved `v1/<shot>.webp` and `v1/<shot>-context.webp` name exactly. Keep the complete scene and the actual plate crop together. Check all object lengths and checksums before enabling access. Keep these files and the private mapping out of the repository and demo.
+
+Add only explicitly reviewed person IDs to `original_members(year, person)` using a private parameterized statement. This table starts empty. Invitations and opening enrollment never add to it. Members missing from the list continue to receive redacted `v1/` media and anonymous illustrations. Removing a grant takes effect on subsequent requests.
+
+Each profile starts with an independent random helmet. Account lets a member change it, shuffle it or remove their upload. The browser center-crops and converts photos to a 96 × 96 RGB array before saving. The API accepts that fixed size or a reset, and uses the verified account as the sole target.
+
 ## Open only when ready
 
 Verify the organizer login with a consenting number. Enrollment starts private. Set `requirePrivateConsent` in [competition.json](../config/competition.json) to `true` to require each invited voter to acknowledge vote visibility in the app. The supplied private deployment uses `false` because the group agreed separately. Use that setting only with prior permission. Bypassing this screen leaves each member’s acknowledgement record and optional contributor credit unchanged.
 
 **Admin → Open enrollment** allows new verified voters after permission for wider sharing is confirmed. Open enrollment always requires acknowledgement from voters who have not already given it in the app. Turning it off blocks new uninvited members while retaining existing memberships and their history. The switch does not retract already viewed photos. Never use live votes for testing.
 
-For an existing installation through migration 0004, back up the database and apply [0005](../migrations/0005.sql) once before rolling out the updated Worker. This creates the short-lived preview table and installs the new voting guard before retiring its predecessor. It leaves assignments, votes, identities and standings intact. Recheck the guard, event counts and latest rating receipts after migration. A fresh installation runs all numbered migrations in order.
+For an existing installation, back up D1 and record a Time Travel bookmark. Apply missing numbered migrations once in order. [0005](../migrations/0005.sql) adds previews. [0006](../migrations/0006.sql) adds draws, exact undo, avatars and the empty original media allowlist. Check integrity, foreign keys, historical event fields, receipts and active vote counts before updating the Worker. Preserve existing media, memberships, entries and votes. Never re-run the initial seed against a live contest.

@@ -24,6 +24,7 @@ export type Member = {
   consent: number
   credits: number
   joined: number | null
+  originals?: number
 }
 export type Assignment = {
   id: number
@@ -61,7 +62,7 @@ export type Ledger = {
   at: number
   a: string
   b: string
-  winner: string
+  winner: string | null
   duration: number
   probability: number
   policy: string

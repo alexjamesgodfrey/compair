@@ -49,6 +49,7 @@ export async function results(db: D1Database, s: Season) {
     'New votes arrived. Refreshing the standings.'
   )
   const scores: Score[] = JSON.parse(snap.scores)
+  for (const x of scores) x.draws ??= 0
   const lookup = new Map(scores.map((x) => [x.id, x]))
   const aliases = new Map(members.map((p) => [p.id, p.alias]))
   const stats = members
@@ -66,8 +67,11 @@ export async function results(db: D1Database, s: Season) {
     .filter((x) => x.count)
     .sort((a, b) => b.mean - a.mean)
   const split = scores
-    .filter((x) => x.voters >= config.ranking.provisionalVoters && x.games >= config.ranking.provisionalGames)
-    .map((x) => ({ ...x, split: 1 - Math.abs((2 * x.wins) / x.games - 1) }))
+    .filter(
+      (x) =>
+        x.voters >= config.ranking.provisionalVoters && x.games - x.draws >= config.ranking.provisionalGames
+    )
+    .map((x) => ({ ...x, split: 1 - Math.abs((2 * x.wins) / (x.games - x.draws) - 1) }))
     .sort((a, b) => b.split - a.split || b.games - a.games)
   return { snap, cat, votes, aliases, scores, stats, split, revision: version?.n || 0 }
 }
@@ -97,11 +101,16 @@ export function publicVote(v: Vote, r: Results) {
     id: v.id,
     alias: r.aliases.get(v.voter) ?? 'Driver',
     at: v.at,
+    draw: v.winner === null,
+    first: v.a,
+    second: v.b,
+    firstChange: v.delta_a,
+    secondChange: v.delta_b,
     winner: v.winner,
-    loser: loser(v),
-    winnerChange: v.winner === v.a ? v.delta_a : v.delta_b,
-    loserChange: v.winner === v.a ? v.delta_b : v.delta_a,
-    chance: v.winner === v.a ? v.probability : 1 - v.probability,
+    loser: v.winner === null ? null : loser(v),
+    winnerChange: v.winner === null ? null : v.winner === v.a ? v.delta_a : v.delta_b,
+    loserChange: v.winner === null ? null : v.winner === v.a ? v.delta_b : v.delta_a,
+    chance: v.winner === null ? null : v.winner === v.a ? v.probability : 1 - v.probability,
   }
 }
 export function activity(r: Results, view: string, me: Member, memberVote = 0) {
@@ -131,6 +140,7 @@ export function activity(r: Results, view: string, me: Member, memberVote = 0) {
   let agree = 0,
     decided = 0
   for (const v of group) {
+    if (v.winner === null) continue
     const win = lookup.get(v.winner)!,
       loss = lookup.get(loser(v))!
     if (!win.games || !loss.games || Math.abs(win.score - loss.score) < config.ranking.tiePoints) continue
@@ -162,6 +172,7 @@ export async function detail(db: D1Database, s: Season, r: Results, id: string) 
       id: o,
       chance: sigmoid(entry.s - r.scores.find((x) => x.id === o)!.s),
       wins: games.filter((v) => v.winner === id).length,
+      draws: games.filter((v) => v.winner === null).length,
       games: games.length,
     }
   })
@@ -251,6 +262,9 @@ export async function exportData(db: D1Database, s: Season, r: Results, format: 
         score: score.score,
         uncertainty: score.sd,
         votes: score.games,
+        wins: score.wins,
+        draws: score.draws,
+        losses: score.games - score.wins - score.draws,
         distinct: score.voters,
         source: x.source_id,
         shot: x.id,

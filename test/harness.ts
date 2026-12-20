@@ -63,7 +63,7 @@ export function setup(demo?: SyntheticContest, n = 24) {
     MEDIA: {
       async get(key: string) {
         if (blobs.has(key)) return { body: blobs.get(key) }
-        const match = key.match(/^v1\/([0-9a-f-]{36})(-context)?[.]webp$/)
+        const match = key.match(/^v[12]\/([0-9a-f-]{36})(-context)?[.]webp$/)
         if (demo && match) return { body: demo.media(match[1], match[2] ? 'context' : 'crop') }
         return key.includes('absent') ? null : { body: new Uint8Array([1, 2, 3]) }
       },
@@ -93,6 +93,7 @@ export function setup(demo?: SyntheticContest, n = 24) {
     )
     db.prepare('INSERT INTO identities(hash,person) VALUES(?,?)').run(hash, ids[i])
     db.prepare('INSERT INTO memberships(year,person) VALUES(2026,?)').run(ids[i])
+    if (demo) db.prepare('INSERT INTO original_members VALUES(2026,?)').run(ids[i])
   })
   for (let i = 0; i < (demo?.labels.length ?? n); i++) {
     const id = demo ? syntheticId(i) : randomUUID()
