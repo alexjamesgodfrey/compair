@@ -183,12 +183,32 @@ for (const engine of [chromium, webkit]) {
     await reload(ready)
     await page.getByText(/1 more choice/).waitFor()
     assert.equal(votes, 10)
+    // Send the shortcut at the first instant the controls become enabled,
+    // before a passive effect has a chance to update its event listener.
+    await page.addInitScript(() => {
+      const watch = new MutationObserver(() => {
+        if (document.querySelectorAll('.choose:enabled').length !== 2) return
+        watch.disconnect()
+        document.body.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true })
+        )
+      })
+      watch.observe(document, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+        attributeFilter: ['disabled'],
+      })
+    })
+    await page.reload()
+    await btn('Keep voting').waitFor()
+    assert.equal(votes, 11)
     assert.deepEqual(errors, [])
     console.log(
       engine.name(),
       'resume',
       time +
-        'ms on loopback, six predecoded crops, no repeated downloads or blank frames, animated receipts, reload at unlock, round, details, filters, scroll, undo passed'
+        'ms on loopback, six predecoded crops, no repeated downloads or blank frames, animated receipts, reload at unlock, round, details, filters, scroll, undo and immediate keyboard vote passed'
     )
   } catch (e) {
     console.log(engine.name(), errors.slice(0, 3), requests.map((x) => x.split('/')[2]).slice(-18))

@@ -1,5 +1,5 @@
 import config from '../config/competition.ts'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   ArrowsPointingOutIcon,
   ArrowUturnLeftIcon,
@@ -217,7 +217,9 @@ export function Vote({ me, update, board, initial }: Props) {
       lock.current = false
     }
   }
-  useEffect(() => {
+  // Install the current ballot's shortcuts in the same commit that enables
+  // its buttons. A fast keypress must not see the previous readiness state.
+  useLayoutEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (
         (e.target as Element)?.closest?.('input,select,textarea,[contenteditable=true]') ||
