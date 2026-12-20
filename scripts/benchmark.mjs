@@ -9,6 +9,7 @@ const count = 195,
   stops = [130, 450, 1300, 2600],
   modes = ['Shared', 'Individual', 'Skewed', 'Fatigue', 'Coordinated']
 const ids = Array.from({ length: count }, (_, i) => String(i).padStart(3, '0'))
+const uploaders = new Map(ids.map((id, i) => [id, 'v' + (i % 13)]))
 const rand = (s) => () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296
 const gaussian = (r) => Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(2 * Math.PI * r())
 const root = '.cache/benchmark',
@@ -79,7 +80,7 @@ function simulate(index, mode, adaptive) {
       if (holds[i].release <= clock || holds[i].voter === voter) holds.splice(i, 1)
     let a, b
     if (adaptive) {
-      const item = pick(ids, votes, holds, p.history, p.own, finalDay, strategy)
+      const item = pick(ids, votes, holds, p.history, p.own, finalDay, strategy, undefined, uploaders)
       assert(item)
       a = item.a
       b = item.b

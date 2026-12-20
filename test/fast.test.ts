@@ -18,6 +18,73 @@ const choose = (h: Contest, b: any, i = 0) =>
   ok(h, 'vote', i, { kind: 'choice', aid: b.id, winner: b.entries[0].id, idem: randomUUID() })
 const ids = (b: any) => b.entries.map((e: any) => e.shots[0]).sort()
 
+test('both sides and all three preview slots rotate uploaders and keep each photo credited correctly', async () => {
+  const h = setup(undefined, 60)
+  h.db.prepare('INSERT INTO original_members VALUES(2026,?)').run(h.ids[0])
+  const owner = new Map<string, number>()
+  for (const [i, entry] of h.entries.entries()) {
+    const member = i < 30 ? 1 : 2 + (i % 6)
+    owner.set(entry, member)
+    h.db.prepare('UPDATE uploads SET owner=? WHERE id=?').run(h.ids[member], entry)
+  }
+  const avatars = new Map()
+  for (const member of new Set(owner.values())) {
+    const pixels = Buffer.alloc(96 * 96 * 3, member * 30).toString('base64')
+    avatars.set(member, await ok(h, 'avatar', member, { pixels }))
+  }
+  const history: number[][] = []
+  const inspect = (slots: string[], previous: number[][]) => {
+    const who = slots.map((id) => owner.get(id)!)
+    assert.equal(new Set(who).size, 2)
+    for (const u of who)
+      assert(!(previous.at(-1)?.includes(u) && previous.at(-2)?.includes(u)), 'three turns in a row')
+    return who
+  }
+  let expected: string[] = []
+  for (let i = 0; i < 20; i++) {
+    const b = await deal(h)
+    const shots = ids(b)
+    if (expected.length) assert.deepEqual(shots, expected.slice(0, 2).sort())
+    history.push(inspect(shots, history))
+    for (const entry of b.entries) {
+      assert.deepEqual(entry.avatar, avatars.get(owner.get(entry.shots[0])))
+      assert(!Object.hasOwn(entry, 'uploader') && !Object.hasOwn(entry, 'owner'))
+    }
+    const { crops } = await warm(h, b.id)
+    assert.equal(crops.length, 6)
+    if (expected.length) assert.deepEqual(crops.slice(0, 4), expected.slice(2))
+    const planned = history.slice()
+    for (let j = 0; j < 6; j += 2) planned.push(inspect(crops.slice(j, j + 2), planned))
+    expected = crops
+    await choose(h, b)
+    await h.settle()
+  }
+  assert.equal(h.db.prepare('SELECT COUNT(*) n FROM live_votes').get()!.n, 20)
+  assert.equal(h.db.prepare('SELECT COUNT(*) n FROM rating_receipts').get()!.n, 20)
+})
+
+test('the displayed shot sets the avatar while alternate uploaders still cannot vote on that entry', async () => {
+  const h = setup(undefined, 3)
+  h.db.prepare('INSERT INTO original_members VALUES(2026,?)').run(h.ids[0])
+  const [first, other, blocked] = h.entries
+  h.db.prepare('UPDATE uploads SET owner=? WHERE id=?').run(h.ids[1], other)
+  // The original preview and the alternate share an entry, but have different senders.
+  h.db.prepare('UPDATE shots SET ordinal=1 WHERE id=?').run(first)
+  const primary = randomUUID()
+  h.db.prepare("INSERT INTO uploads VALUES(?,2026,?,100,'now','','reviewed')").run(primary, h.ids[2])
+  h.db.prepare("INSERT INTO shots VALUES(?,?,?,'[0,0,1,1]',0,1)").run(primary, first, primary)
+  const self = randomUUID()
+  h.db.prepare("INSERT INTO uploads VALUES(?,2026,?,101,'now','','reviewed')").run(self, h.ids[0])
+  h.db.prepare("INSERT INTO shots VALUES(?,?,?,'[0,0,1,1]',1,1)").run(self, blocked, self)
+  const b = await deal(h)
+  assert.deepEqual(ids(b), [primary, other].sort())
+  for (const e of b.entries) {
+    const member = e.shots[0] === primary ? 2 : 1
+    assert.deepEqual(e.avatar, (await ok(h, 'me', member)).avatar)
+  }
+  assert.equal((await deal(h, 1)).done, true)
+})
+
 test('three private crop pairs roll forward without exposing new context or recording a preview as a vote', async () => {
   const h = setup(undefined, 64)
   let b = await deal(h)

@@ -1,8 +1,41 @@
 # Contributing
 
-Start with a fork and a small branch. Use the fictional contest for screenshots and debugging. Never include real messages, contacts, numbers, screenshots, votes, credentials or private media in commits, issues, test fixtures or logs.
+Use the fictional contest for screenshots and debugging. Never include real messages, contacts, numbers, screenshots, votes, credentials or private media in commits, issues, test fixtures or logs.
 
-1. Run `npm install` and `npm run dev`. Refresh the page after an edit. The local server binds to loopback and serves only the built demo files.
+## Pair up on a change
+
+Install Git and Node.js 24.13 or newer with npm. Each contributor can [fork Compair](https://github.com/alexjamesgodfrey/compair/fork) under their own GitHub account. Start in a clean directory and replace `YOUR-USERNAME` with the owner of that fork.
+
+```sh
+git clone https://github.com/YOUR-USERNAME/compair.git
+cd compair
+git remote add upstream https://github.com/alexjamesgodfrey/compair.git
+git switch -c feature/my-change
+npm ci
+npm run dev
+```
+
+Open <http://127.0.0.1:5173> and choose **Start voting**, **Explore rankings** or **Try admin**. The sample contest runs in your tab. Refresh after an edit. Sign out to reset it. Start in [web](web) for the interface, [src](src) for the Worker and voting logic, or [competition.json](config/competition.json) for copy and settings.
+
+Agree on a small change together. Each person can work on a separate branch. After testing, stop the demo with Ctrl+C. Stage just the edited files, then review the diff and send the branch to your fork.
+
+```sh
+npm run check
+npm test
+git add -p
+git diff --cached
+npm run audit:public
+git commit -m "Describe the change"
+git push -u origin HEAD
+```
+
+Use `git add path/to/file` for an intended new file before the audit. Open a pull request from the branch on your fork to `alexjamesgodfrey/compair:main`. Include how to reproduce the change in the demo. Before the next change, run `git fetch upstream` and `git switch -c feature/next-change upstream/main`.
+
+The owner reviews the diff before allowing a first-time contributor’s workflow. Check all four Verify jobs and the demo preview before approving and merging. For a release, wait for Verify on the merged commit, then use [Actions → Release](https://github.com/alexjamesgodfrey/compair/actions/workflows/release.yml) to deploy that exact commit to staging. Test it there before approving the same commit for production. Keep contributor code and previews away from any checkout containing private data or credentials.
+
+## Review checklist
+
+1. Use the local demo to reproduce the issue and verify the fix. Its server binds to loopback and serves only the built demo files.
 2. Exercise the changed behavior. For a visual change check small mobile, Duo, tablet and desktop, keyboard focus and reduced motion. For a voting change include a deterministic ledger test.
 3. For infrastructure, run `npm ci --prefix infra`, `npm run check:infra`, `npm run build` and `npm run build:staging`. Inspect the desired configurations with the commands below. Describe every change to roles, resources, secrets, schedules and recovery in your PR.
 4. Stage only the intended files. Run `npm run audit:public` on the index. Run the test commands in the [README](README.md). With Gitleaks installed, run `gitleaks git --redact=100`.

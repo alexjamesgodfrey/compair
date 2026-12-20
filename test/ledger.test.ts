@@ -76,6 +76,33 @@ test('scheduler covers all eligible plates, blocks own, reservations and prior p
   assert.equal(pick(ids.slice(0, 2), [], [{ lo: 'a', hi: 'b', voter: '1' }], [], new Set(), true), null)
   assert.equal(pick(ids.slice(0, 2), [], [], [], new Set(['b']), true), null)
 })
+test('matchups rotate contributors when the least-seen entries all belong to one person', () => {
+  const ids = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']
+  const uploaders = new Map(ids.map((id, i) => [id, i < 4 ? 'prolific' : id]))
+  const votes = [vote('e', 'f', 1), vote('g', 'h', 2)]
+  const model = fit(ids, votes)
+  const pickNext = (history: { a: string; b: string }[]) =>
+    pick(ids, votes, [], history, new Set(), false, () => 0.25, model, uploaders)!
+  const fresh = pickNext([])
+  assert.notEqual(uploaders.get(fresh.a), uploaders.get(fresh.b))
+  assert([fresh.a, fresh.b].some((id) => uploaders.get(id) === 'prolific'))
+  const afterTwo = pickNext([
+    { a: 'a', b: 'e' },
+    { a: 'f', b: 'b' },
+  ])
+  assert([afterTwo.a, afterTwo.b].every((id) => uploaders.get(id) !== 'prolific'))
+  // The scheduler may only choose a repeated contributor if needed. It must
+  // never relax an ownership, prior-pair or reservation constraint.
+  const tiny = ['a', 'b', 'e']
+  const seen = [{ a: 'e', b: 'a' }]
+  const held = [{ lo: 'b', hi: 'e', voter: 'elsewhere' }]
+  const remaining = pick(tiny, [], held, seen, new Set(), false, () => 0.25, undefined, uploaders)!
+  assert.deepEqual([remaining.a, remaining.b].sort(), ['a', 'b'])
+  assert.equal(
+    pick(tiny, [], held, seen, new Set(['a']), false, () => 0.25, undefined, uploaders),
+    null
+  )
+})
 test('private access, profile, server-side image authorization, origin, role and result gates', async () => {
   const h = setup()
   assert.equal((await h.send('me', null)).status, 401)

@@ -19,7 +19,15 @@ export async function schedule(db: D1Database, s: Season, v: string, now: number
   const [catalog, active, held, history, own, restricted, provenance, pending, replay] = await db.batch<
     Record<string, unknown>
   >([
-    sql(db, idsQuery, y),
+    // Pair by the uploader of the photo that the ballot actually displays.
+    // The separate self-vote check below still covers every alternate shot.
+    sql(
+      db,
+      `SELECT e.id,(SELECT u.owner FROM shots sh JOIN uploads u ON u.id=sh.upload
+        WHERE sh.entry=e.id AND sh.approved=1 ORDER BY sh.ordinal,sh.id LIMIT 1) uploader
+       FROM entries e WHERE e.live=1 AND e.year=? ORDER BY e.id`,
+      y
+    ),
     sql(db, votesQuery, y),
     sql(db, 'SELECT aid,lo,hi,voter FROM current_holds WHERE year=? AND expires>?', y, now),
     sql(
@@ -53,6 +61,9 @@ export async function schedule(db: D1Database, s: Season, v: string, now: number
   ])
   requireThat(!restricted.results.length, 403, 'Voting is unavailable for this account.')
   const ids = catalog.results.map((r) => String(r.id)),
+    uploaders = new Map(
+      catalog.results.filter((r) => r.uploader).map((r) => [String(r.id), String(r.uploader)])
+    ),
     votes = active.results as unknown as Vote[],
     mine = history.results as unknown as { a: string; b: string }[],
     authored = new Set(own.results.map((r) => String(r.entry))),
@@ -73,7 +84,7 @@ export async function schedule(db: D1Database, s: Season, v: string, now: number
   let model: ReturnType<typeof fit> | undefined
   function select(reservations: Hold[]) {
     model ??= fit(ids, votes)
-    return pick(ids, votes, reservations, mine, authored, final, Math.random, model)
+    return pick(ids, votes, reservations, mine, authored, final, Math.random, model, uploaders)
   }
   function promote() {
     const back = replay.results[0] as { id: number; a: string; b: string } | undefined
@@ -98,6 +109,9 @@ export async function schedule(db: D1Database, s: Season, v: string, now: number
   function fill() {
     const proposed: Hold[] = []
     const reservations: Hold[] = [...holds, ...previews]
+    // Existing previews will be displayed before the new ones. Include
+    // them in the sequence even when only the last slot needs refilling.
+    for (const { lo, hi } of queue) mine.push({ a: lo, b: hi })
     for (let i = queue.length; i < depth; i++) {
       const x = select(reservations)
       if (!x) break

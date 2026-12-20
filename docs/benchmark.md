@@ -1,6 +1,8 @@
 # Simulated seasons
 
-Run `npm run benchmark -- 48 5` for 48 seeds with up to five workers. The [simulation](../scripts/benchmark.mjs) uses the same model, assignment policy and review rules as the Worker. [The aggregate results](benchmark.json) contain synthetic statistics only. The cache key includes the code and rating parameters.
+Run `npm run benchmark -- 48 5` for 48 seeds with up to five workers. The [simulation](../scripts/benchmark.mjs) uses the current model, assignment policy and review rules, including contributor rotation. The cache key includes the code and rating parameters. Running the script replaces `docs/benchmark.json` with the new aggregate results.
+
+The [published results](benchmark.json) and table below are a historical baseline from model and policy version 2, before contributor rotation. They contain synthetic statistics only.
 
 Each seed draws 195 independent standard-normal skills and simulates five scenarios for two policies. The baseline samples uniform eligible pairs. The adaptive policy recomputes a fit for every assignment. Both respect contributor exclusions, prior assignments, outstanding reservations, random skips and abandonment. The last 15% of choices simulate the final-day weighting.
 

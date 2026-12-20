@@ -167,6 +167,16 @@ try {
   const previews = await Promise.all([0, 0].map(() => call('ahead', 0, { aid: first[0].id })))
   assert.deepEqual(previews[0], previews[1])
   assert.equal(previews[0].crops.length, 6)
+  const ownerOf = (id) => ids.indexOf(id) % users.length
+  const schedule = [first[0].entries.map((entry) => ownerOf(entry.shots[0]))]
+  for (let i = 0; i < 6; i += 2) schedule.push(previews[0].crops.slice(i, i + 2).map(ownerOf))
+  for (const [i, owners] of schedule.entries()) {
+    assert.equal(new Set(owners).size, 2)
+    for (const owner of owners) {
+      assert(owner > 0)
+      assert(!(schedule[i - 1]?.includes(owner) && schedule[i - 2]?.includes(owner)))
+    }
+  }
   const previewCrop = previews[0].crops[0]
   await bucket.put('v1/' + previewCrop + '.webp', 'preview')
   assert.equal(await call('photo/' + previewCrop + '/crop'), 'preview')

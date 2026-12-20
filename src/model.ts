@@ -3,7 +3,7 @@ const settings = config.ranking
 const precision = 1 / settings.priorSD ** 2
 export const previousModel = 'bradley-terry-map/2'
 export const MODEL = 'bradley-terry-map/3',
-  POLICY = 'coverage-information/3',
+  POLICY = 'coverage-information/4',
   TOL = settings.tolerance
 export const factor = settings.scale / Math.LN10
 export const sigmoid = (x: number) => (x < 0 ? Math.exp(x) / (1 + Math.exp(x)) : 1 / (1 + Math.exp(-x)))
@@ -287,7 +287,8 @@ export function pick(
   own: Set<string>,
   finalDay: boolean,
   rand: () => number = Math.random,
-  model = fit(ids, votes)
+  model = fit(ids, votes),
+  uploaders: ReadonlyMap<string, string> = new Map()
 ) {
   const n = ids.length,
     ix = new Map(ids.map((id, i) => [id, i]))
@@ -319,6 +320,8 @@ export function pick(
     blocked[a * n + b] = blocked[b * n + a] = 1
   }
   const last = mine.at(-1)
+  const appeared = (uploader: string, game: (typeof mine)[number] | undefined) =>
+    !!game && (uploaders.get(game.a) === uploader || uploaders.get(game.b) === uploader)
   const explore = (votes.length + holds.length + 1) % settings.exploreEvery === 0
   const podium = model.scores[2]?.score ?? settings.base,
     ten = model.scores[9]?.score ?? settings.base
@@ -326,7 +329,9 @@ export function pick(
     .filter((x) => !own.has(x.id))
     .map((r) => {
       const i = ix.get(r.id)!,
-        degree = r.games + pending[i]
+        degree = r.games + pending[i],
+        uploader = uploaders.get(r.id),
+        recent = uploader !== undefined && appeared(uploader, last)
       const boundary =
         Math.exp(-Math.abs(r.score - podium) / (r.sd + 10)) +
         0.8 * Math.exp(-Math.abs(r.score - ten) / (r.sd + 10))
@@ -335,6 +340,8 @@ export function pick(
         i,
         degree,
         boundary,
+        uploader,
+        thirdInRow: Number(recent && appeared(uploader, mine.at(-2))),
         component: root(i),
         discount: 0.2 * seen[i] + 0.6 * pending[i],
         coverage:
@@ -344,11 +351,13 @@ export function pick(
         bias:
           (!degree ? 80 : 0) -
           0.38 * pending[i] -
+          0.4 * Number(recent) -
           0.32 * Number(last?.a === r.id || last?.b === r.id) -
           0.06 * seen[i],
       }
     })
-  let best = -Infinity,
+  let bestRepeatCount = Infinity,
+    best = -Infinity,
     choice: null | { a: string; b: string; probability: number; phase: string } = null
   const fresh = rows.some((x) => x.degree === 0),
     cover = rows.some((x) => x.degree < settings.provisionalGames)
@@ -366,6 +375,13 @@ export function pick(
     for (let j = i + 1; j < rows.length; j++) {
       const y = rows[j]
       if (blocked[x.i * n + y.i]) continue
+      // Prefer two different uploaders, then avoid a third consecutive
+      // appearance. A single contributor or an exhausted pool can still play.
+      // Compare these preferences before scoring so a coverage deficit can't
+      // put the same person's pictures on both sides for an entire round.
+      const sameUploader = x.uploader !== undefined && x.uploader === y.uploader
+      const repeats = (sameUploader ? 3 : 0) + x.thirdInRow + y.thirdInRow
+      if (repeats > bestRepeatCount) continue
       let score = (x.component !== y.component ? 24 : 0) + x.bias + y.bias
       if (cover || explore) score += x.coverage + y.coverage
       const p = sigmoid(x.r.s - y.r.s),
@@ -377,7 +393,8 @@ export function pick(
               (x.boundary + y.boundary))) /
         (1 + x.discount + y.discount)
       score += rand() * 0.025
-      if (score > best) {
+      if (repeats < bestRepeatCount || score > best) {
+        bestRepeatCount = repeats
         best = score
         const reverse = rand() < 0.5
         choice = {

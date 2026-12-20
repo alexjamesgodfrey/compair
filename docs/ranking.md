@@ -34,7 +34,9 @@ Undo applies only to the last active decision. It queues the original pair and i
 
 The [scheduler](../src/upcoming.ts) plans up to three additional pairs from the current fit. For locked accounts, these short-lived previews authorize primary crops. Members on the original group list can also preload full scenes. Each image request checks membership and ballot access. They expire with the ballot that requested them and create no assignment or vote events. Each new assignment checks eligibility and prior exposure, randomizes sides and computes its probability from the latest read of the ledger. This means the next few comparisons may reflect an earlier selection of opponents. Neither previewing an image nor its Messages reactions contribute to a rating.
 
-Unseen entries and disconnected comparison groups get priority. The scheduler looks at every eligible pair and favors comparisons expected to reduce uncertainty. It uses the quantity below, with p from the current fit.
+For each new matchup, the scheduler prefers photos from two different contributors. It then tries to avoid showing a contributor for a third matchup in a row. This includes the pairs already queued for that voter. The contributor is the person who submitted the first approved photo, the one shown on the ballot. All photographers of an entry remain ineligible to vote on it. If the remaining pool is too small to rotate contributors, voting can continue with any otherwise eligible pair. Undo still restores the exact previous matchup.
+
+These preferences affect which pairs appear, never the weight of a vote. Within equally varied matchups, unseen entries and disconnected comparison groups get priority. The scheduler favors comparisons expected to reduce uncertainty. It uses the quantity below, with p from the current fit.
 
 ```text
 log(1 + p × (1 - p) × Var(s_A - s_B))

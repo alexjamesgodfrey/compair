@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { chromium, webkit } from 'playwright'
 import sharp from 'sharp'
+import { phone } from '../demo/catalog.ts'
 
 // A count alone cannot prove that undo actually put the user back on the
 // correct pair. Compare the four rendered pictures, in their visual order.
@@ -48,8 +49,43 @@ for (const engine of [chromium, webkit]) {
         .locator('.vote .hint')
         .filter({ hasText: new RegExp('^' + count + ' more choice') })
         .waitFor()
-    await page.goto('http://localhost:4187/fixture/' + (engine === webkit ? 9 : 8))
+    // Paint the first pair's uploaders in contrasting colors. Read back
+    // each canvas to catch a reused avatar even when both images are present.
+    const origin = 'http://localhost:4187'
+    const voter = engine === webkit ? 9 : 8
+    const post = async (member, path, data) => {
+      const res = await page.request.post(origin + '/api/' + path, {
+        headers: { origin, authorization: 'Bearer ' + phone(member) },
+        data,
+      })
+      assert.equal(res.status(), 200, path)
+      return res.json()
+    }
+    const { entries } = await post(voter, 'ballot', {})
+    const owners = entries.map((e) => Number(e.shots[0].slice(-12)) % 17)
+    assert.notEqual(owners[0], owners[1])
+    const colors = [
+      [25, 90, 199],
+      [228, 75, 37],
+    ]
+    for (const [side, member] of owners.entries()) {
+      const pixels = Buffer.alloc(96 * 96 * 3, Buffer.from(colors[side])).toString('base64')
+      await post(member, 'avatar', { pixels })
+    }
+    const checkAvatars = async () => {
+      const actual = await page
+        .locator('.choose .uploader canvas')
+        .evaluateAll((images) =>
+          images.map((image) => [...image.getContext('2d').getImageData(48, 48, 1, 1).data])
+        )
+      assert.deepEqual(
+        actual,
+        colors.map((rgb) => [...rgb, 255])
+      )
+    }
+    await page.goto(origin + '/fixture/' + voter)
     const first = await showPair()
+    await checkAvatars()
     await page.locator('.choose').first().tap()
     await hint(9)
     const next = await showPair()
@@ -57,8 +93,10 @@ for (const engine of [chromium, webkit]) {
     await button('Undo').tap()
     await hint(10)
     await check(first)
+    await checkAvatars()
     await page.reload()
     await check(first)
+    await checkAvatars()
     await button('Draw').tap()
     await page.locator('.choice[data-draw=true] .ratingFlash').nth(1).waitFor()
     assert.equal(await page.locator('.selectedMark').count(), 0)
@@ -73,6 +111,7 @@ for (const engine of [chromium, webkit]) {
     await page.keyboard.press('u')
     await hint(10)
     await check(first)
+    await checkAvatars()
     assert(await button('Undo').isDisabled())
     await page.keyboard.press('d')
     await hint(9)
@@ -115,10 +154,11 @@ for (const engine of [chromium, webkit]) {
     await check(next)
     assert.equal(posts.length, 3)
     assert.deepEqual(posts[2], { pixels: null })
+    for (const member of owners) await post(member, 'avatar', { pixels: null })
     assert.deepEqual(errors, [])
     console.log(
       engine.name(),
-      'exact four-photo undo after choices and draws, undo chain, reload, re-vote, avatar upload, persistence and removal passed'
+      'four photos and both avatar colors verified through undo and reload, re-vote, avatar upload, persistence and removal passed'
     )
   } finally {
     await browser.close()
