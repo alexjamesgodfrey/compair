@@ -10,6 +10,8 @@ const report = []
 const screens = [
   ['small', 320, 568],
   ['mobile', 390, 844],
+  ['small-landscape', 568, 320],
+  ['phone-landscape', 667, 375],
   ['landscape', 844, 390],
   ['duo-folded', 382, 594],
   ['duo', 540, 720],
@@ -73,7 +75,7 @@ for (const engine of [chromium, webkit]) {
         const findings = []
         if (metrics.over > 1 || metrics.dialogOverflow || metrics.badImage || metrics.width !== width)
           findings.push(metrics)
-        if (stage === 'signin' && height >= 568 && metrics.countdown > 0) findings.push(metrics)
+        if (stage === 'signin' && metrics.countdown > 0) findings.push(metrics)
         if (
           stage === 'vote' &&
           (metrics.pair.length !== 2 ||

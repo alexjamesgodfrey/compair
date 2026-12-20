@@ -1405,7 +1405,10 @@ details[open] summary {
     height: clamp(182px, 39svh, 310px);
   }
 }
-@media (max-height: 600px) and (min-width: 601px) {
+@media (max-height: 600px) and (min-width: 550px) {
+  .pair {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .top {
     min-height: 58px;
   }
@@ -1508,7 +1511,7 @@ details[open] summary {
     text-align: right;
   }
 }
-@media (max-height: 460px) and (min-width: 601px) {
+@media (max-height: 460px) and (min-width: 550px) {
   .top {
     min-height: 50px;
   }
