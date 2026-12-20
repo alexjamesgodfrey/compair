@@ -71,14 +71,11 @@ export async function ballot(db: D1Database, s: Season, m: Member) {
       id: string
       entry: string
       reactions: string
-      seed: string
-      pixels: string | null
     }>(
       db,
-      `SELECT sh.id,sh.entry,u.reactions, v.seed,CASE WHEN ?=1 THEN v.pixels END AS pixels FROM shots sh
-      JOIN uploads u ON u.id=sh.upload JOIN avatars v ON v.person=u.owner JOIN entries e ON e.id=sh.entry
+      `SELECT sh.id,sh.entry,u.reactions FROM shots sh
+      JOIN uploads u ON u.id=sh.upload JOIN entries e ON e.id=sh.entry
       WHERE sh.entry IN (?,?) AND sh.approved=1 AND e.live=1 ORDER BY sh.ordinal,sh.id`,
-      Number(!!m.originals),
       event.a,
       event.b
     )
@@ -89,10 +86,6 @@ export async function ballot(db: D1Database, s: Season, m: Member) {
         id,
         shots: shots.map((r) => r.id),
         reactions: reactionGlyphs(primary?.reactions ?? ''),
-        avatar: primary && {
-          seed: m.originals ? primary.seed : primary.id.replaceAll('-', '').slice(-24),
-          pixels: primary.pixels,
-        },
       }
     })
     requireThat(

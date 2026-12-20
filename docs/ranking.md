@@ -26,9 +26,19 @@ A standard normal prior keeps scores finite for undefeated entries and sparse gr
 
 The [receipt calculation](../src/receipts.ts) reconstructs the active ledger through a specific event ID. The two displayed changes compare a fit ending at that choice with the fit immediately before it. Later simultaneous votes, undos and corrections do not rewrite that receipt. Other plates can shift during a full refit, so the two changes need not sum to zero.
 
+## Live distribution
+
+Stats uses the same unlock and [scores](../web/distribution.ts) as Rankings. Each plate with at least one active result contributes one observation, including provisional plates. The standard deviation is the population spread across these ratings. The uncertainty shown on a plate's detail page estimates the precision of that individual rating.
+
+Bars count plates in equal-width Elo intervals. The line shows a fitted normal density scaled by the number of plates and the interval width. The ±1σ, ±2σ and ±3σ selectors count actual plates within each inclusive range. The percentile gives half credit for equal ratings. When all scores are equal, the chart shows a single bar and omits the undefined normal fit and standardized distance.
+
+Dragging selects the nearest Elo rating. Arrow keys or the adjacent buttons visit each plate, including ties. The selected plate follows its ID as ratings change. Stats checks for a new snapshot every three seconds while visible during voting.
+
 ## Assignments
 
 Everyone votes from the same pool, including their own entries. A decision about your own photo has exactly the same weight as any other decision. Neither the voter's identity nor their choice of avatar affects an entry's score. The [ledger](../src/ledger.ts) rejects invalid winners, expired ballots and repeated responses. Each voter can hold one ballot. Normal assignments randomize sides, are unique for that voter and are reserved against simultaneous assignment to another voter.
+
+Ballots omit uploader avatars and their seeds. A successful vote or draw returns the two portraits with the rating receipt, keyed to the primary shots. Only original members receive uploaded portraits. Other voters see illustrations. Undo restores the question marks.
 
 Undo applies only to the last active decision. It queues the original pair and its order ahead of the pair currently on screen. The next deal has a new ballot ID, expiration and prediction. A one-use reference to the previous assignment authorizes this replay even when someone else now holds that pair. Multiple undos work backward. Voting again brings the displaced pairs forward in order. All other eligibility checks still apply.
 

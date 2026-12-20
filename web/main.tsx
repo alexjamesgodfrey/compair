@@ -21,6 +21,7 @@ import { PrivacyNote, ErrorLine, Primary, useAction, deadline } from './common.t
 import type { Profile, Board, Ballot } from './common.tsx'
 import { HeroPlate } from './HeroPlate.tsx'
 import { Vote } from './Vote.tsx'
+import { Stats } from './Stats.tsx'
 import { Rankings, Activity, Detail } from './Results.tsx'
 import type { ActivityData, DetailData } from './Results.tsx'
 import { Admin } from './Admin.tsx'
@@ -266,22 +267,15 @@ function Account({
   change: (profile: Profile) => void
 }) {
   const [uploading, upload] = useState(false)
+  const [alias, rename] = useState(me.alias)
   const [consent, agree] = useState(me.consent),
     [credits, credit] = useState(me.credits)
-  const { busy, error, run } = useAction()
+  const { busy, error, run, setError } = useAction()
   return (
     <section className="account">
       <h1>{me.requiresConsent ? 'Before you vote' : 'Your account'}</h1>
-      {me.requiresConsent || !me.avatar ? (
-        <div className="fixedName">
-          <span className="sub">Display name</span>
-          <strong>
-            <MemberName name={me.alias} picture={me.avatar} />
-          </strong>
-        </div>
-      ) : (
+      {!me.requiresConsent && me.avatar && (
         <AvatarEditor
-          name={me.alias}
           value={me.avatar}
           onBusy={upload}
           disabled={busy}
@@ -291,12 +285,31 @@ function Account({
       <form
         onSubmit={(e) => {
           e.preventDefault()
+          if (uploading || busy) return
           run(async () => {
-            await call('profile', { consent, credits })
+            await call('profile', { consent, credits, alias: alias === me.alias ? undefined : alias })
             save(await call('me'))
           })
         }}
       >
+        <label>
+          Username
+          <input
+            type="text"
+            name="username"
+            autoComplete="nickname"
+            autoCapitalize="off"
+            spellCheck={false}
+            required
+            maxLength={24}
+            disabled={busy}
+            value={alias}
+            onChange={(e) => {
+              rename(e.target.value)
+              setError('')
+            }}
+          />
+        </label>
         <label className="check">
           <input type="checkbox" checked={credits} onChange={(e) => credit(e.target.checked)} />
           Credit my plates in contributor standings.
@@ -358,7 +371,7 @@ function App() {
   const [refresh, bump] = useState(0),
     [offline, connect] = useState(!navigator.onLine)
   const go = (p: Page) => {
-    if ((p === 'Activity' || p === 'Rankings' || p === 'Records') && !me?.unlocked) return
+    if (['Activity', 'Rankings', 'Stats', 'Records'].includes(p) && !me?.unlocked) return
     if (p === 'Records' && !me?.reader) return
     initial.current = null
     if (me && page !== p) visit(me.id, me.year, p)
@@ -373,10 +386,11 @@ function App() {
     const m = await call<Profile>('me')
     setMe(m)
     if (m.requiresConsent) view('Account')
-    else if (m.closed && m.unlocked) view('Rankings')
+    else if (m.closed && m.unlocked) view((p) => (p === 'Stats' ? p : 'Rankings'))
     else
       view((p) =>
-        (p === 'Records' && !m.reader) || (!m.unlocked && ['Rankings', 'Activity', 'Records'].includes(p))
+        (p === 'Records' && !m.reader) ||
+        (!m.unlocked && ['Rankings', 'Stats', 'Activity', 'Records'].includes(p))
           ? 'Vote'
           : p
       )
@@ -486,26 +500,37 @@ function App() {
     return () => clearTimeout(t)
   }, [me, offset])
   useEffect(() => {
-    if (!me?.unlocked || !['Rankings', 'Activity', 'Admin', 'Records'].includes(page)) {
+    if (!me?.unlocked || !['Rankings', 'Stats', 'Activity', 'Admin', 'Records'].includes(page)) {
       if (!me?.unlocked) load(undefined)
       return
     }
     let live = true,
       running = false,
       version = !refresh ? initial.current?.board?.snapshot || '' : '',
+      directory = initial.current?.board?.directory,
       catalogSize = initial.current?.board?.scores.length
     async function update() {
-      if (document.hidden || running) return
+      if (document.hidden || !navigator.onLine || running) return
       running = true
       try {
         if (version) {
           const v = await call('version')
-          if (v.version === version && v.catalogSize === catalogSize) return
+          if (!live) return
+          if (v.version === version && v.catalogSize === catalogSize && v.directory === directory) {
+            fail('')
+            return
+          }
         }
-        const b = await call<Board>('board')
+        // A vote can land between the snapshot and its ledger read. Retry
+        // once without blanking a chart the voter is already exploring.
+        const b = await call<Board>('board').catch(async (e) => {
+          if (e.status !== 409 || !live) throw e
+          return call<Board>('board')
+        })
         if (live) {
           load(b)
           version = b.snapshot
+          directory = b.directory
           catalogSize = b.scores.length
           fail('')
         }
@@ -523,17 +548,19 @@ function App() {
       }
     }
     if (!version) update()
-    const id = setInterval(update, 12000)
+    const id = setInterval(update, page === 'Stats' && !me.closed ? 3000 : 12000)
     document.addEventListener('visibilitychange', update)
+    window.addEventListener('online', update)
     return () => {
       live = false
       clearInterval(id)
       document.removeEventListener('visibilitychange', update)
+      window.removeEventListener('online', update)
     }
-  }, [me?.unlocked, me?.year, page, refresh])
+  }, [me?.unlocked, me?.year, me?.closed, page, refresh])
   const nav = me && !me.requiresConsent && (
     <>
-      {(['Vote', 'Rankings', 'Activity'] as Page[]).map((p) => (
+      {(['Vote', 'Rankings', 'Stats', 'Activity'] as Page[]).map((p) => (
         <button
           key={p}
           disabled={!me.unlocked && p !== 'Vote'}
@@ -654,8 +681,8 @@ function App() {
               change={setMe}
               save={(m) => {
                 setMe(m)
-                view('Vote')
-                fail('')
+                load(undefined)
+                go(m.closed && m.unlocked ? 'Rankings' : 'Vote')
               }}
             />
           ) : page === 'Vote' ? (
@@ -676,6 +703,8 @@ function App() {
             </div>
           ) : page === 'Rankings' ? (
             <Rankings data={board} open={selectDetail} />
+          ) : page === 'Stats' ? (
+            <Stats data={board} open={selectDetail} paused={offline || !!error || me.closed} />
           ) : (
             <Activity data={board} open={selectDetail} me={me} initial={initial.current?.activity} />
           )}

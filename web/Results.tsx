@@ -292,12 +292,12 @@ export function Activity({ data, open, me, initial }: Data & { me: Profile; init
     }
     let live = true
     fail('')
-    call<ActivityData>('activity', { member })
+    call<ActivityData>('activity', { member, memberVote: position().memberVote })
       .then((x) => {
         if (live) {
           show(x)
           if (x.filter !== member) {
-            remember({ memberVote: undefined, listCount: 30 })
+            remember({ memberVote: x.memberVotes[x.names.indexOf(x.filter)], listCount: 30 })
             set(x.filter)
           }
         }
@@ -308,7 +308,7 @@ export function Activity({ data, open, me, initial }: Data & { me: Profile; init
     return () => {
       live = false
     }
-  }, [member, data.snapshot])
+  }, [member, data.snapshot, data.directory])
   if (!result) return <p role="status">{error || 'Loading activity…'}</p>
   const a = result
   const lead = a.picks.filter((x) => x.tier === a.picks[0]?.tier)
@@ -390,7 +390,6 @@ export function Detail({
       return
     }
     let live = true
-    show(undefined)
     fail('')
     call<DetailData>('detail?id=' + id)
       .then((x) => {
@@ -402,7 +401,7 @@ export function Detail({
     return () => {
       live = false
     }
-  }, [id, d.snapshot])
+  }, [id, d.snapshot, d.directory])
   const c = d.cards[id],
     x = result?.entry
   return (

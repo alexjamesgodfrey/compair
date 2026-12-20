@@ -163,10 +163,48 @@
   border: 2px solid white;
   border-radius: 50%;
   box-shadow: 0 1px 4px #08162840;
+  background: #fff;
+}
+.uploader .mystery {
+  display: grid;
+  place-items: center;
+  color: var(--ink);
+  font-weight: 650;
+  font-size: calc(var(--av) * 0.57);
+  line-height: 1;
+  background: linear-gradient(115deg, #dae4ed 37%, #f8fafc 50%, #dae4ed 63%) 100% 0 / 320% 100%;
+  animation: glint 2.6s ease-in-out infinite;
+}
+@keyframes glint {
+  0%,
+  12% {
+    background-position-x: 100%;
+  }
+  72%,
+  100% {
+    background-position-x: 0;
+  }
+}
+.uploader .avatar:not(.mystery) {
+  animation: portrait 0.25s cubic-bezier(0.2, 0.85, 0.35, 1.2);
+}
+@keyframes portrait {
+  from {
+    opacity: 0;
+    transform: scale(0.72);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
 }
 .selectedMark {
   position: absolute;
-  inset: -1px;
+  bottom: -3px;
+  right: -3px;
+  width: max(12px, 48%);
+  aspect-ratio: 1;
+  border: 1.5px solid white;
   background: #116344;
   color: white;
   border-radius: 50%;
@@ -463,12 +501,15 @@ h2 .memberName .avatar {
 }
 .avatarEditor {
   display: grid;
-  gap: 12px;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
   width: 100%;
 }
 .avatarEditor .avatar {
-  width: 44px;
-  height: 44px;
+  width: clamp(52px, 15vw, 68px);
+  height: auto;
+  aspect-ratio: 1;
 }
 .avatarButtons {
   display: flex;
@@ -489,8 +530,11 @@ h2 .memberName .avatar {
   text-wrap: pretty;
 }
 @media (max-width: 440px) {
+  .avatarEditor {
+    gap: 12px;
+  }
   .avatarButtons {
-    gap: 6px 14px;
+    gap: 2px 10px;
   }
 }
 .detailPair {
@@ -507,6 +551,8 @@ h2 .memberName .avatar {
   padding: 8%;
 }
 @media (prefers-reduced-motion: reduce) {
+  .uploader .mystery,
+  .uploader .avatar:not(.mystery),
   .ratingFlash,
   .selectedMark {
     animation: none;

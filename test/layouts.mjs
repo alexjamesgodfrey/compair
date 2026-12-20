@@ -89,6 +89,8 @@ for (const engine of [chromium, webkit]) {
           (metrics.footer > 1 || metrics.scroll > 1)
         )
           findings.push(metrics)
+        if (stage === 'stats' && key.startsWith('duo') && (metrics.footer > 1 || metrics.scroll > 1))
+          findings.push(metrics)
         if (
           stage === 'vote' &&
           (metrics.pair.length !== 2 ||
@@ -129,6 +131,14 @@ for (const engine of [chromium, webkit]) {
         assert.equal(await page.locator('.choose .scene img.loaded').count(), 2)
         assert.equal(await page.locator('.choose .plateFrame img.loaded').count(), 2)
         assert.equal(await page.locator('.choose .uploader .avatar').count(), 2)
+        assert.equal(await page.locator('.choose .mystery').count(), 2)
+        assert.equal(
+          await page
+            .locator('.mystery')
+            .first()
+            .evaluate((e) => getComputedStyle(e).animationName),
+          'none'
+        )
         assert.equal(await page.getByRole('button', { name: /expand|skip/i }).count(), 0)
         const cards = await page.evaluate(() =>
           [...document.querySelectorAll('.choose')].map((card) => {
@@ -166,11 +176,16 @@ for (const engine of [chromium, webkit]) {
         } else assert(left.card.y + left.card.height < right.card.y)
         await button('Draw').click()
         await page.locator('.choice[data-draw="true"] .ratingFlash').first().waitFor()
+        assert.equal(await page.locator('.uploader .avatar:not(.mystery)').count(), 2)
         await capture('draw')
         await page.locator('.choose:enabled').first().waitFor()
         await button('Undo').click()
         await page.getByText(/12 choices made/).waitFor()
         await page.locator('.choose:enabled').first().waitFor()
+        await open('Stats')
+        await page.locator('.statThumb img.loaded').waitFor()
+        await capture('stats')
+        assert((await page.getByRole('slider', { name: 'Plate by Elo' }).boundingBox()).width > 250)
         await open('Rankings')
         await page.locator('.pod .loaded').first().waitFor()
         await capture('board')

@@ -281,7 +281,7 @@ test('an all-owned pool supports private preloading, a full-weight win, undo, a 
   h.db.prepare('INSERT INTO original_members VALUES(2026,?)').run(h.ids[0])
   const self = await request(h, 'avatar', 0, { pixels: Buffer.alloc(96 * 96 * 3, 118).toString('base64') })
   const a = await deal(h)
-  assert(a.entries.every((e: any) => e.avatar.pixels === self.pixels))
+  assert(a.entries.every((e) => !('avatar' in e)))
   const { crops } = await request(h, 'ahead', 0, { aid: a.id })
   assert.equal(new Set([...crops, ...a.entries.map((e) => e.id)]).size, 8)
   for (const shot of crops) {
@@ -291,6 +291,7 @@ test('an all-owned pool supports private preloading, a full-weight win, undo, a 
     }
   }
   const win = await vote(h, a, 'choice')
+  assert(a.entries.every((e) => win.avatars[e.shots[0]].pixels === self.pixels))
   const pair = a.entries.map((e) => e.id)
   const expected = fit(h.entries, [{ ...entry(pair[0]), a: pair[0], b: pair[1] }]).scores
   for (const r of win.ratings) assert(Math.abs(r.score - expected.find((s) => s.id === r.id)!.score) < 1e-7)
@@ -300,6 +301,7 @@ test('an all-owned pool supports private preloading, a full-weight win, undo, a 
   const again = await deal(h)
   same(a, again)
   const tied = await vote(h, again, 'draw')
+  assert(again.entries.every((e) => tied.avatars[e.shots[0]].pixels === self.pixels))
   assert(tied.ratings.every((r: any) => r.change === 0))
   same(next, await deal(h))
   await h.settle()
@@ -334,10 +336,7 @@ test('original media and uploader avatars require explicit group membership even
   const pic = await request(h, 'avatar', i, { pixels })
   assert.equal(pic.pixels, pixels)
   assert.deepEqual((await request(h, 'me', i)).avatar, pic)
-  assert.deepEqual(
-    (await request(h, 'ballot', 0, {})).entries.find((e: any) => e.id === other.id).avatar,
-    pic
-  )
+  assert(!/avatar|pixels|seed/.test(JSON.stringify(await deal(h))))
   assert.equal((await request(h, 'me')).avatar.pixels, null)
   assert(!JSON.stringify(await deal(h)).includes(owner))
   const ahead = (await request(h, 'ahead', 0, { aid: current.id })).crops
@@ -360,10 +359,19 @@ test('original media and uploader avatars require explicit group membership even
   assert.equal(await request(h, 'photo/' + shot + '/crop'), 'redacted')
   const redacted = await request(h, 'resume', 0, {})
   assert.equal(Buffer.from(redacted.crops[shot + '-context'], 'base64').toString(), 'redacted')
-  const hidden = redacted.ballot.entries.find((e: any) => e.id === other.id).avatar
+  assert(!/avatar|pixels|seed/.test(JSON.stringify(redacted.ballot)))
+  await request(h, 'photo/' + ahead[0] + '/context', 0, undefined, 404)
+  const hidden = (await vote(h, current)).avatars[shot]
   assert.equal(hidden.pixels, null)
   assert.notEqual(hidden.seed, pic.seed)
-  await request(h, 'photo/' + ahead[0] + '/context', 0, undefined, 404)
+  assert.equal((await vote(h, current, 'undo')).avatars, undefined)
+  add.run(h.ids[0])
+  const replay = await deal(h)
+  same(current, replay)
+  const data = { kind: 'draw', aid: replay.id, idem: randomUUID() }
+  assert.deepEqual((await request(h, 'vote', 0, data)).avatars[shot], pic)
+  await vote(h, replay, 'undo')
+  assert.deepEqual((await request(h, 'vote', 0, data)).avatars, {})
   const cleared = await request(h, 'avatar', i, { pixels: null })
   assert.notEqual(cleared.seed, pic.seed)
   assert.equal(cleared.pixels, null)

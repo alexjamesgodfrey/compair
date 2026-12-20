@@ -1329,12 +1329,6 @@ details[open] summary {
   }
 }
 /* Short voting feedback and member activity */
-.fixedName {
-  display: grid;
-  gap: 3px;
-  font-size: 1.17rem;
-  overflow-wrap: anywhere;
-}
 .privacyNote {
   width: 100%;
   color: var(--muted);

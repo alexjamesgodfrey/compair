@@ -3,10 +3,10 @@ declare const __STATIC_BODY__: Record<string, string>
 const embedded: Record<string, string> = typeof __STATIC_BODY__ === 'undefined' ? {} : __STATIC_BODY__
 declare const __STATIC_MANIFEST__: Record<string, StaticFile>
 import { receipt, recoverReceipts } from './receipts.ts'
-import { avatar, changeAvatar } from './avatar.ts'
+import { avatar, changeAvatar, revealedAvatars } from './avatar.ts'
 import { admin } from './admin.ts'
 import { backup } from './backup.ts'
-import { activity, detail, publicBoard, results } from './board.ts'
+import { activity, detail, directory, directoryVersion, publicBoard, results } from './board.ts'
 import { isReader, report } from './records.ts'
 import {
   budget,
@@ -21,6 +21,7 @@ import {
   Problem,
   requireThat,
   sql,
+  username,
   verify,
   who,
 } from './core.ts'
@@ -178,13 +179,13 @@ export async function api(
     // Navigation is a hint, never evidence of identity, role or vote count.
     const same = body.scope === me.id && body.year === y
     let page =
-      same && ['Vote', 'Rankings', 'Activity', 'Admin', 'Records', 'Account'].includes(body.page)
+      same && ['Vote', 'Rankings', 'Stats', 'Activity', 'Admin', 'Records', 'Account'].includes(body.page)
         ? body.page
         : 'Vote'
     if (
       (page === 'Admin' && !me.admin) ||
       (page === 'Records' && !me.reader) ||
-      (!me.unlocked && ['Rankings', 'Activity', 'Records'].includes(page))
+      (!me.unlocked && ['Rankings', 'Stats', 'Activity', 'Records'].includes(page))
     )
       page = 'Vote'
     if (me.closed && me.unlocked && page === 'Vote') page = 'Rankings'
@@ -238,7 +239,11 @@ export async function api(
         )
       return json({ ...base, ballot: current, crops })
     }
-    if (me.unlocked && !requiresConsent && ['Rankings', 'Activity', 'Admin', 'Records'].includes(page)) {
+    if (
+      me.unlocked &&
+      !requiresConsent &&
+      ['Rankings', 'Stats', 'Activity', 'Admin', 'Records'].includes(page)
+    ) {
       const r = await results(db, s)
       const board = await publicBoard(db, r, m)
       const selected =
@@ -264,17 +269,22 @@ export async function api(
       400,
       'Acknowledge how voting activity is shared.'
     )
-    requireThat(!Object.hasOwn(body, 'alias'), 400, 'Your display name is managed by the organizer.')
-    if (requiresConsent) {
-      await sql(
-        db,
-        'UPDATE people SET consent=1,credits=?,joined=coalesce(joined,unixepoch()*1000) WHERE id=?',
-        Number(body.credits),
-        m.id
-      ).run()
-    } else {
-      await sql(db, 'UPDATE people SET credits=? WHERE id=?', Number(body.credits), m.id).run()
-    }
+    requireThat(Object.keys(body).every((k) => ['alias', 'credits', 'consent'].includes(k)))
+    const rename = Object.hasOwn(body, 'alias') && body.alias !== m.alias
+    const alias = rename ? username(body.alias, m.id) : null
+    if (rename) await budget(db, 'username:' + m.id, 12, 60000)
+    await sql(
+      db,
+      `UPDATE people SET credits=?,alias=coalesce(?,alias),
+       consent=CASE WHEN ? THEN 1 ELSE consent END,
+       joined=CASE WHEN ? THEN coalesce(joined,unixepoch()*1000) ELSE joined END
+       WHERE id=?`,
+      Number(body.credits),
+      alias,
+      Number(requiresConsent),
+      Number(requiresConsent),
+      m.id
+    ).run()
     return json({ ok: true })
   }
   requireThat(!requiresConsent, 403, 'Acknowledge vote visibility first.')
@@ -305,11 +315,13 @@ export async function api(
         .then(() => undefined)
         .catch(() => undefined)
     )
-    const [total, feedback] = await Promise.all([
+    const scored = body.kind === 'choice' || body.kind === 'draw'
+    const [total, feedback, avatars] = await Promise.all([
       countVotes(db, y, m.id),
-      body.kind === 'choice' || body.kind === 'draw' ? receipt(db, y, id) : null,
+      scored ? receipt(db, y, id) : null,
+      scored ? revealedAvatars(db, y, m, id) : undefined,
     ])
-    return json({ id, count: total, ...feedback })
+    return json({ id, count: total, ...feedback, avatars })
   }
   if (route.startsWith('photo/') && !post) {
     const [, id, variant] = route.split('/')
@@ -359,17 +371,21 @@ export async function api(
     }
     return json(await admin(env, s, m, action, body, unlocked))
   }
-  requireThat(unlocked, 403, `Make ${config.unlock} active choices to unlock standings and activity.`)
+  requireThat(unlocked, 403, `Make ${config.unlock} active choices to unlock results.`)
   requireThat(!post || route === 'activity', 405)
   if (route === 'version') {
-    const v = await one<{ id: string; final: number; mark: number; cutoff: number; size: number }>(
-      db,
-      `SELECT id,final,cutoff,(${watermark}) mark,(SELECT count(*) FROM entries WHERE year=snapshots.year AND live=1) size FROM snapshots WHERE id=?`,
-      y,
-      s.current_snapshot
-    )
+    const [v, names] = await Promise.all([
+      one<{ id: string; final: number; mark: number; cutoff: number; size: number }>(
+        db,
+        `SELECT id,final,cutoff,(${watermark}) mark,(SELECT count(*) FROM entries WHERE year=snapshots.year AND live=1) size FROM snapshots WHERE id=?`,
+        y,
+        s.current_snapshot
+      ),
+      directory(db, y).then(directoryVersion),
+    ])
     return json({
       catalogSize: v?.size,
+      directory: names,
       version: v && v.mark === v.cutoff && Boolean(v.final) === Date.now() >= s.closes ? v.id : null,
       closed: closed(s),
     })
@@ -377,7 +393,15 @@ export async function api(
   requireThat(route === 'board' || route === 'activity' || route === 'detail', 404, 'Unknown route.')
   const result = await results(db, s)
   if (route === 'activity')
-    return json(await activity(db, result, post && typeof body.member === 'string' ? body.member : '', m))
+    return json(
+      await activity(
+        db,
+        result,
+        post && typeof body.member === 'string' ? body.member : '',
+        m,
+        Number(body.memberVote)
+      )
+    )
   if (route === 'detail') return json(await detail(db, s, result, url.searchParams.get('id') || '', m))
   return json(await publicBoard(db, result, m))
 }
@@ -411,7 +435,7 @@ export async function serve(req: Request, env: Env, ctx: ExecutionContext, auth 
       status = error.status
     } else if (e.includes('UNIQUE constraint failed: people.alias')) {
       status = 409
-      message = 'Could not assign a member label. Please try again.'
+      message = 'That username is taken. Try another.'
     } else if (/closed|expired|UNIQUE|invalid undo|stale|ineligible/.test(e)) {
       status = 409
       message = e.includes('closed')

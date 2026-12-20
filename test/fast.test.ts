@@ -50,7 +50,7 @@ test('both sides and all three preview slots rotate uploaders and keep each phot
     recentShots.push(shots)
     history.push(inspect(shots, history))
     for (const entry of b.entries) {
-      assert.deepEqual(entry.avatar, avatars.get(owner.get(entry.shots[0])))
+      assert.deepEqual(Object.keys(entry).sort(), ['id', 'reactions', 'shots'])
       assert(!Object.hasOwn(entry, 'uploader') && !Object.hasOwn(entry, 'owner'))
     }
     const { crops } = await warm(h, b.id)
@@ -59,7 +59,9 @@ test('both sides and all three preview slots rotate uploaders and keep each phot
     const planned = history.slice()
     for (let j = 0; j < 6; j += 2) planned.push(inspect(crops.slice(j, j + 2), planned))
     expected = crops
-    await choose(h, b)
+    const saved = await choose(h, b)
+    assert.deepEqual(Object.keys(saved.avatars).sort(), shots)
+    for (const shot of shots) assert.deepEqual(saved.avatars[shot], avatars.get(owner.get(shot)))
     await h.settle()
   }
   assert.equal(h.db.prepare('SELECT COUNT(*) n FROM live_votes').get()!.n, 20)
@@ -79,11 +81,13 @@ test('both the primary and alternate uploaders can vote and the displayed photo 
   h.db.prepare("INSERT INTO shots VALUES(?,?,?,'[0,0,1,1]',0,1)").run(primary, first, primary)
   const b = await deal(h)
   assert.deepEqual(ids(b), [primary, other].sort())
+  const saved = await choose(h, b)
+  assert.deepEqual(Object.keys(saved.avatars).sort(), ids(b))
   for (const e of b.entries) {
     const member = e.shots[0] === primary ? 2 : 0
-    assert.deepEqual(e.avatar, (await ok(h, 'me', member)).avatar)
+    assert(!('avatar' in e))
+    assert.deepEqual(saved.avatars[e.shots[0]], (await ok(h, 'me', member)).avatar)
   }
-  await choose(h, b)
   for (const member of [1, 2]) {
     const next = await deal(h, member)
     assert.deepEqual(ids(next), ids(b))

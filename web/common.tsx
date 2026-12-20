@@ -30,6 +30,7 @@ export type Profile = {
 export type Board = {
   year: number
   snapshot: string
+  directory: string
   version: string
   meta: any
   total: number
@@ -48,7 +49,7 @@ export type Board = {
 }
 export type Ballot = {
   id: string
-  entries: { id: string; shots: string[]; reactions: string[]; avatar: Picture }[]
+  entries: { id: string; shots: string[]; reactions: string[] }[]
   expires: number
   done?: boolean
 }
@@ -261,12 +262,13 @@ export function PrivacyNote() {
     <div className="prose">
       <p>
         Clerk verifies US and Canadian mobile numbers. Carrier rates may apply. Phone numbers stay private.
-        Your display name comes from the organizer’s group contacts or a fixed member label.
+        You can change your username in Account.
       </p>
       <p>
         After {config.unlock} choices, voters can see names, votes and plate ratings. Contributor credit is
-        optional. Original group members can see full photos and uploaded avatars. Other voters see redacted
-        photos and illustrated avatars beside other people’s names. Messages reactions appear without names.
+        optional. The uploader’s avatar appears after you vote. Original group members can see full photos and
+        uploaded avatars. Other voters see redacted photos and illustrated avatars beside other people’s
+        names. Messages reactions appear without names.
       </p>
       <p>
         Each number has one history. We review unusual voting speeds, patterns and rating shifts. A keyed

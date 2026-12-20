@@ -138,13 +138,11 @@ async function thumbnail(file: File) {
 
 export function AvatarEditor({
   value,
-  name,
   changed,
   disabled,
   onBusy,
 }: {
   value: Picture
-  name: string
   changed: (v: Picture) => void
   disabled: boolean
   onBusy: (b: boolean) => void
@@ -168,12 +166,7 @@ export function AvatarEditor({
   }
   return (
     <div className="avatarEditor">
-      <div className="fixedName">
-        <span className="sub">Display name</span>
-        <strong>
-          <MemberName name={name} picture={value} />
-        </strong>
-      </div>
+      <Avatar value={value} />
       <div>
         <div className="avatarButtons">
           <input

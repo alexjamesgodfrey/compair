@@ -1,0 +1,787 @@
+.inside:has(.stats) {
+  display: flex;
+  flex-direction: column;
+  padding-block: clamp(8px, 1.6svh, 20px);
+}
+#root:has(.stats) footer {
+  padding-block: clamp(8px, 2svh, 22px) calc(clamp(8px, 2svh, 22px) + var(--safe-bottom));
+}
+.stats {
+  container: stats / inline-size;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  flex: auto;
+}
+.statStatus,
+.statTotal,
+.distribution figcaption,
+.distribution figcaption span,
+.sigmaBand,
+.bandButtons,
+.bandFacts,
+.statSelection {
+  display: flex;
+  align-items: center;
+}
+.statStatus {
+  gap: 8px;
+  color: var(--muted);
+  font-size: 0.91rem;
+  font-weight: 500;
+}
+.statLight {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+.statLight[data-state='Live'] {
+  background: #12835b;
+  box-shadow: 0 0 0 4px #12835b14;
+}
+.statTotal::before {
+  content: '';
+  display: block;
+  width: 1px;
+  height: 1em;
+  background: var(--line);
+  margin: 0 14px 0 6px;
+}
+.statOverview {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin-block: clamp(18px, 2.7cqw, 28px) 0;
+  border-block: 1px solid var(--line);
+  padding-block: clamp(13px, 1.6cqw, 17px);
+  gap: 4px;
+}
+.statOverview > div + div {
+  padding-left: 5cqw;
+  border-left: 1px solid var(--line);
+}
+.statOverview dt,
+.statValue small,
+.statIdentity > span {
+  font-size: 0.85rem;
+  font-weight: 500;
+  color: var(--muted);
+}
+.statOverview dd {
+  margin-top: 4px;
+  font-size: clamp(1.3rem, 3.2cqw, 1.95rem);
+  letter-spacing: -0.048em;
+  font-weight: 570;
+  line-height: 1.12;
+}
+.distribution {
+  display: flex;
+  flex-direction: column;
+  flex: auto;
+  max-height: 490px;
+  margin-top: clamp(16px, 2.4cqw, 24px);
+  position: relative;
+}
+.distribution figcaption {
+  gap: 20px;
+  color: var(--muted);
+  font-size: 0.86rem;
+  font-weight: 500;
+  pointer-events: none;
+}
+.distribution figcaption span {
+  gap: 7px;
+}
+.distribution figcaption span::before {
+  content: '';
+  display: inline-block;
+  width: 17px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--ink);
+}
+.distribution .observed::before {
+  height: 12px;
+  border-radius: 0;
+  background:
+    linear-gradient(#85aac9 0 0) 0 100%/4px 50%,
+    linear-gradient(#85aac9 0 0) 50% 100%/4px 100%,
+    linear-gradient(#85aac9 0 0) 100% 100%/4px 75%;
+  background-repeat: no-repeat;
+}
+.curve {
+  position: relative;
+  flex: auto;
+  min-height: 230px;
+  margin: 5px 12px 0;
+  cursor: crosshair;
+  touch-action: pan-y pinch-zoom;
+  -webkit-user-select: none;
+  user-select: none;
+  outline-offset: 6px;
+}
+.curve:focus-visible {
+  outline: 3px solid #0877ca;
+  border-radius: 6px;
+}
+.plot {
+  position: absolute;
+  inset: 48px 0 54px;
+  border-bottom: 1px solid #91a3b5;
+  pointer-events: none;
+}
+.bell,
+.histogram,
+.sigmaTick,
+.statCursor,
+.statElo,
+.statPoint {
+  position: absolute;
+}
+.bell,
+.histogram {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.histogram {
+  display: flex;
+  align-items: end;
+}
+.histogram i {
+  background: #e1e9ef;
+  flex: 1;
+  margin-inline: clamp(0.75px, 0.23cqw, 2.5px);
+  border-radius: 4px 4px 0 0;
+  transition:
+    height 0.29s ease-out,
+    background-color 0.2s;
+}
+.histogram i:only-child {
+  flex: 0 0 14%;
+  margin: auto auto 0;
+}
+.histogram [data-inside='true'] {
+  background: #b4cee2;
+}
+.histogram [data-current='true'] {
+  background: #8aafcb;
+  transition: height 0.29s ease-out;
+}
+.sigmaTick {
+  height: 100%;
+  border-left: 1px dashed #132f5040;
+}
+.sigmaTick[data-level='0'] {
+  border-color: #132f5080;
+}
+.sigmaTick span {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: -1px;
+  transform: translateX(-50%);
+  font-size: 0.85rem;
+  text-align: center;
+  font-weight: 530;
+}
+.sigmaTick small {
+  display: block;
+  color: var(--muted);
+  font-size: 0.79rem;
+}
+.statCursor {
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  transform: translateX(-50%);
+}
+.statCursor::before {
+  content: '';
+  position: absolute;
+  inset: -16px 0 -4px;
+  background: var(--accent);
+}
+.statPoint {
+  left: 50%;
+  transform: translate(-50%, 50%);
+  height: 17px;
+  width: 17px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 5px #bf381d22;
+  border: 2.5px solid white;
+}
+.statElo {
+  top: -46px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  transform: translateX(-50%);
+  background: var(--accent);
+  color: white;
+  font-weight: 600;
+  font-size: 0.88rem;
+  line-height: 1.32;
+  white-space: nowrap;
+}
+.sigmaBand {
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 14px;
+}
+.bandButtons {
+  background: var(--soft);
+  border-radius: 12px;
+  padding: 3px;
+}
+.bandButtons button,
+.statArrow {
+  min-height: 44px;
+  min-width: 44px;
+  font-weight: 550;
+  font-size: 0.93rem;
+  border-radius: 9px;
+}
+.bandButtons button {
+  padding-inline: clamp(8px, 2.2cqw, 22px);
+}
+.bandButtons [aria-pressed='true'] {
+  background: var(--ink);
+  color: white;
+}
+.bandFacts {
+  gap: 32px;
+  color: var(--muted);
+  font-size: 0.91rem;
+}
+.bandFacts strong {
+  font-size: 1rem;
+  margin-left: 12px;
+  color: var(--ink);
+}
+.statSelection {
+  border-block: 1px solid var(--line);
+  padding-block: clamp(12px, 1.8cqw, 18px);
+  margin-top: clamp(16px, 2.1cqw, 22px);
+  gap: clamp(4px, 2cqw, 24px);
+}
+.statArrow {
+  display: grid;
+  place-items: center;
+  background: var(--soft);
+  border-radius: 50%;
+}
+.statArrow svg {
+  width: 21px;
+  height: 21px;
+}
+.statDetail {
+  display: grid;
+  flex: 1;
+  align-items: center;
+  grid-template-columns: clamp(92px, 14cqw, 132px) minmax(90px, 1.7fr) repeat(3, 1fr);
+  gap: 2.4cqw;
+  text-align: left;
+  border-radius: 8px;
+}
+.statThumb {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 2;
+}
+.statThumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: 7px;
+}
+.statIdentity,
+.statValue {
+  display: grid;
+  gap: 3px;
+}
+.statIdentity {
+  overflow-wrap: anywhere;
+}
+.statIdentity strong,
+.statValue strong {
+  font-size: clamp(1.06rem, 2.35cqw, 1.38rem);
+  line-height: 1.22;
+  letter-spacing: -0.033em;
+}
+.statValue {
+  text-align: right;
+}
+.statValue strong {
+  font-size: clamp(1rem, 2.15cqw, 1.23rem);
+}
+@media (hover: hover) {
+  .statDetail:hover .statIdentity strong {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+  .bandButtons [aria-pressed='false']:hover,
+  .statArrow:enabled:hover {
+    background: #dde8f0;
+  }
+}
+@container stats (max-width: 680px) {
+  .statOverview > div + div {
+    padding-left: 3cqw;
+  }
+  .statOverview dt,
+  .statValue small,
+  .statIdentity > span {
+    font-size: 0.78rem;
+  }
+  .bandFacts {
+    display: grid;
+    text-align: right;
+    gap: 2px;
+    font-size: 0.82rem;
+  }
+  .bandFacts strong {
+    font-size: inherit;
+    margin-left: 4px;
+  }
+  .statSelection {
+    gap: 8px;
+  }
+  .statDetail {
+    grid-template-columns: 85px minmax(86px, 1.4fr) repeat(3, 1fr);
+    gap: 10px;
+  }
+  .statIdentity strong {
+    font-size: 1.04rem;
+  }
+  .statValue strong {
+    font-size: 0.98rem;
+  }
+  .curve {
+    margin-inline: 5px;
+  }
+  .sigmaTick[data-level='3'] {
+    display: none;
+  }
+}
+@container stats (max-width: 574px) {
+  .statOverview dt {
+    font-size: clamp(0.68rem, 3.38cqw, 0.82rem);
+  }
+  .statOverview dd {
+    font-size: clamp(1.02rem, 5.05cqw, 1.36rem);
+  }
+  .statOverview > div + div {
+    border: none;
+    padding-left: 0;
+  }
+  .statOverview {
+    grid-template-columns: 1.12fr 1.18fr 1fr auto;
+  }
+  .statOverview > div:last-child {
+    text-align: right;
+  }
+  .statStatus,
+  .distribution figcaption {
+    font-size: 0.81rem;
+  }
+  .statSelection {
+    position: relative;
+    display: block;
+  }
+  .statArrow {
+    position: absolute;
+    z-index: 1;
+    top: 18px;
+  }
+  .statArrow:first-child {
+    left: 0;
+  }
+  .statArrow:last-child {
+    right: 0;
+  }
+  .statDetail {
+    width: 100%;
+    grid-template-columns: repeat(6, 1fr);
+    grid-template-rows: 56px auto;
+    gap: 14px 8px;
+  }
+  .statThumb {
+    grid-column: span 3;
+    justify-self: end;
+    width: min(29cqw, 106px);
+    margin-right: 2cqw;
+  }
+  .statIdentity {
+    grid-column: span 3;
+    margin-right: 44px;
+  }
+  .statIdentity strong {
+    font-size: clamp(0.9rem, 4.7cqw, 1.23rem);
+  }
+  .statIdentity > span {
+    font-size: clamp(0.68rem, 3.25cqw, 0.85rem);
+  }
+  .statValue {
+    text-align: center;
+    grid-column: span 2;
+  }
+  .statValue strong {
+    font-size: 1.08rem;
+  }
+  .sigmaTick span {
+    font-size: 0.77rem;
+  }
+  .sigmaTick small {
+    font-size: 0.74rem;
+  }
+  .curve {
+    min-height: 220px;
+  }
+  .sigmaBand {
+    margin-top: 8px;
+    gap: 6px;
+  }
+  .bandButtons button {
+    font-size: 0.85rem;
+    padding-inline: 6px;
+  }
+}
+@container stats (max-width: 340px) {
+  .bandFacts {
+    font-size: 0.74rem;
+  }
+  .statStatus {
+    font-size: 0.76rem;
+  }
+  .bandButtons button {
+    padding-inline: 4px;
+  }
+  .statIdentity strong {
+    font-size: 0.85rem;
+  }
+}
+@media (max-height: 810px) {
+  .stats .statOverview {
+    margin-top: 12px;
+    padding-block: 10px;
+  }
+  .distribution {
+    margin-top: 12px;
+  }
+  .curve {
+    min-height: 195px;
+  }
+  .stats .sigmaBand {
+    margin-top: 3px;
+  }
+  .stats .statSelection {
+    margin-top: 12px;
+  }
+}
+@media (min-width: 660px) and (max-height: 680px), (min-width: 550px) and (max-height: 480px) {
+  .inside:has(.stats) {
+    padding-block: 4px;
+  }
+  .stats {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(214px, 26vw, 285px);
+    grid-template-rows: auto auto 1fr;
+    column-gap: 24px;
+  }
+  .stats .titleRow,
+  .stats .statOverview {
+    grid-column: 1/-1;
+  }
+  .stats .titleRow h1 {
+    font-size: 1.8rem;
+  }
+  .stats .statOverview {
+    margin-top: 8px;
+    padding-block: 8px;
+  }
+  .stats .statOverview dd {
+    font-size: 1.2rem;
+  }
+  .stats .statOverview dt,
+  .stats .distribution figcaption {
+    font-size: 0.78rem;
+  }
+  .stats .curve {
+    margin-inline: 4px;
+    min-height: 176px;
+  }
+  .stats .sigmaTick[data-level='3'] {
+    display: none;
+  }
+  .stats .sigmaTick span {
+    font-size: 0.76rem;
+  }
+  .stats .bandFacts {
+    display: grid;
+    gap: 2px;
+    font-size: 0.82rem;
+    text-align: right;
+  }
+  .stats .bandFacts strong {
+    font-size: inherit;
+    margin-left: 4px;
+  }
+  .stats .bandButtons button {
+    padding-inline: 8px;
+  }
+  .stats .statSelection {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px 22px;
+    align-content: center;
+    border-block: none;
+    border-left: 1px solid var(--line);
+    padding: 0 0 0 22px;
+  }
+  .stats .statArrow:first-child {
+    justify-self: end;
+  }
+  .stats .statArrow:last-child {
+    justify-self: start;
+  }
+  .stats .statDetail {
+    grid-area: 1 / 1 / 2 / -1;
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+  .stats .statThumb {
+    width: clamp(96px, 20svh, 135px);
+    margin: auto;
+  }
+  .stats .statIdentity {
+    text-align: center;
+    margin-block: 4px 8px;
+    gap: 2px;
+  }
+  .stats .statIdentity strong {
+    font-size: 1.17rem;
+  }
+  .stats .statValue {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+  }
+  .stats .statValue strong {
+    font-size: 1rem;
+  }
+}
+@media (max-width: 549px) and (max-height: 700px),
+  (max-width: 659px) and (min-height: 481px) and (max-height: 700px) {
+  #root:has(.stats) .top {
+    min-height: 49px;
+  }
+  .inside:has(.stats) {
+    padding-block: 5px;
+  }
+  .stats .titleRow h1 {
+    font-size: 1.68rem;
+  }
+  .stats .statOverview {
+    margin-top: 8px;
+    padding-block: 8px;
+  }
+  .stats .distribution {
+    margin-top: 9px;
+  }
+  .stats .curve {
+    min-height: 154px;
+  }
+  .stats .plot {
+    inset-block: 41px 48px;
+  }
+  .stats .statElo {
+    top: -40px;
+    font-size: 0.8rem;
+    padding-block: 4px;
+  }
+  .stats .statSelection {
+    margin-top: 8px;
+    padding-block: 8px;
+  }
+  .stats .statArrow {
+    top: 14px;
+  }
+  .stats .statDetail {
+    row-gap: 8px;
+  }
+  #root:has(.stats) footer {
+    gap: 1px;
+    padding-block: 3px calc(3px + var(--safe-bottom));
+  }
+}
+@media (min-width: 550px) and (max-height: 480px) {
+  .stats {
+    grid-template-columns: minmax(0, 1fr) clamp(166px, 28vw, 224px);
+    column-gap: 14px;
+    grid-template-rows: auto 1fr auto;
+  }
+  .stats .statOverview {
+    grid-area: 3/1/4/-1;
+    margin-top: 6px;
+    padding-block: 4px;
+  }
+  .stats .statOverview dd {
+    font-size: 1rem;
+    margin-top: 0;
+  }
+  .stats .statOverview dt,
+  .stats .distribution figcaption,
+  .stats .bandFacts {
+    font-size: 0.74rem;
+  }
+  .stats .titleRow h1 {
+    font-size: 1.4rem;
+  }
+  .stats .distribution {
+    margin-top: 4px;
+  }
+  .stats .curve {
+    min-height: 137px;
+  }
+  .stats .plot {
+    inset-block: 38px 42px;
+  }
+  .stats .statElo {
+    top: -37px;
+    font-size: 0.78rem;
+    padding-block: 4px;
+  }
+  .stats .sigmaTick span {
+    top: calc(100% + 4px);
+  }
+  .stats .sigmaBand {
+    gap: 4px;
+  }
+  .stats .bandButtons button {
+    padding-inline: 5px;
+    font-size: 0.85rem;
+  }
+  .stats .statSelection {
+    position: static;
+    gap: 5px 16px;
+    margin-top: 4px;
+    padding-left: 13px;
+  }
+  .stats .statDetail {
+    grid-template-rows: auto;
+    gap: 2px;
+  }
+  .stats .statThumb,
+  .stats .statValue,
+  .stats .statIdentity {
+    grid-column: 1;
+  }
+  .stats .statIdentity {
+    margin: 4px 0;
+    gap: 0;
+  }
+  .stats .statIdentity strong {
+    font-size: 1rem;
+  }
+  .stats .statValue small,
+  .stats .statIdentity > span {
+    font-size: 0.75rem;
+  }
+  .stats .statValue strong {
+    font-size: 0.88rem;
+  }
+  .stats .statArrow {
+    position: static;
+  }
+  #root:has(.stats) .top {
+    min-height: 44px;
+  }
+  #root:has(.stats) footer {
+    padding-block: 3px calc(3px + var(--safe-bottom));
+  }
+}
+@media (max-width: 359px) and (max-height: 600px) {
+  .stats .statOverview {
+    padding-block: 5px;
+  }
+  .stats .statSelection {
+    padding-block: 5px;
+  }
+  .stats .statArrow {
+    top: 11px;
+  }
+}
+@media (min-width: 550px) and (max-height: 370px) {
+  .stats .titleRow h1 {
+    font-size: 1.17rem;
+  }
+  .stats .distribution {
+    margin: 0;
+  }
+  .stats .distribution figcaption {
+    position: absolute;
+    top: -19px;
+    left: 65px;
+    gap: 12px;
+  }
+  .stats .statOverview {
+    margin-top: 4px;
+  }
+  .stats .statOverview > div {
+    display: flex;
+    align-items: baseline;
+    gap: 5px;
+    padding-left: 0;
+    border: none;
+  }
+  .stats .statOverview dd {
+    font-size: 0.86rem;
+  }
+  .stats .statOverview dt {
+    font-size: 0.68rem;
+  }
+  .stats .statSelection {
+    margin: 0;
+  }
+  .stats .statDetail {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0 5px;
+  }
+  .stats .statIdentity {
+    grid-column: 2;
+  }
+  .stats .statIdentity strong {
+    font-size: 0.83rem;
+  }
+  .stats .statIdentity > span {
+    font-size: 0.7rem;
+  }
+  .stats .statThumb {
+    width: 61px;
+  }
+  .stats .statValue {
+    grid-column: 1/-1;
+  }
+  .stats .curve {
+    min-height: 123px;
+    margin-top: 0;
+  }
+  .stats .plot {
+    inset-block: 36px 39px;
+  }
+  .stats .statElo {
+    top: -35px;
+  }
+  .stats .sigmaBand {
+    margin-top: 0;
+  }
+  #root:has(.stats) footer {
+    padding-block: 2px calc(2px + var(--safe-bottom));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .histogram i {
+    transition: none;
+  }
+}

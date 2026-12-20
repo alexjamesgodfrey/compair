@@ -1,6 +1,6 @@
 import config from '../config/competition.ts'
 import { namedAvatars } from './avatar.ts'
-import { many, one, requireThat, sql } from './core.ts'
+import { enc, many, one, requireThat, sql } from './core.ts'
 import { reactionGlyphs, rebuild, summary } from './ledger.ts'
 import { fit, flags, loser, sensitivity, sigmoid } from './model.ts'
 import type { Score, Vote } from './model.ts'
@@ -26,6 +26,23 @@ export async function catalog(db: D1Database, y: number) {
   }
   return { cards, rows }
 }
+type DirectoryEntry = Pick<Member, 'id' | 'alias' | 'credits'>
+export const directory = (db: D1Database, year: number) =>
+  many<DirectoryEntry>(
+    db,
+    `SELECT p.id,p.alias,p.credits FROM people p JOIN memberships m ON m.person=p.id
+     WHERE m.year=? AND (p.consent=1 OR p.invited=1) ORDER BY p.id`,
+    year
+  )
+
+// A rename or credit preference can change without a new vote. Never send
+// the directory, person IDs or uncredited names in the version response.
+export async function directoryVersion(members: DirectoryEntry[]) {
+  const data = JSON.stringify(members.map(({ id, alias, credits }) => [id, alias, credits]))
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(data)))
+  return btoa(String.fromCharCode(...digest))
+}
+
 export async function results(db: D1Database, s: Season) {
   const snap = await rebuild(db, s.year)
   const [cat, votes, members, version] = await Promise.all([
@@ -36,11 +53,7 @@ export async function results(db: D1Database, s: Season) {
     r.after_a-r.before_a AS delta_a,r.after_b-r.before_b AS delta_b FROM live_votes v LEFT JOIN rating_receipts r ON r.event=v.id WHERE v.year=? ORDER BY v.id`,
       s.year
     ),
-    many<{ id: string; alias: string; credits: number }>(
-      db,
-      'SELECT p.id,p.alias,p.credits FROM people p JOIN memberships m ON m.person=p.id WHERE m.year=? AND (p.consent=1 OR p.invited=1)',
-      s.year
-    ),
+    directory(db, s.year),
     one<{ n: number }>(db, 'SELECT count(*) n FROM snapshots WHERE year=? AND final=1', s.year),
   ])
   const ids: number[] = JSON.parse(snap.active_ids)
@@ -79,13 +92,14 @@ export async function results(db: D1Database, s: Season) {
     )
     .map((x) => ({ ...x, split: 1 - Math.abs((2 * x.wins) / (x.games - x.draws) - 1) }))
     .sort((a, b) => b.split - a.split || b.games - a.games)
-  return { snap, cat, votes, aliases, scores, stats, split, revision: version?.n || 0 }
+  return { snap, cat, votes, aliases, members, scores, stats, split, revision: version?.n || 0 }
 }
 type Results = Awaited<ReturnType<typeof results>>
 export async function publicBoard(db: D1Database, r: Results, viewer: Member) {
   return {
     year: r.snap.year,
     snapshot: r.snap.id,
+    directory: await directoryVersion(r.members),
     created: r.snap.created,
     version: r.snap.version,
     watermark: r.snap.cutoff,

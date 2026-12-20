@@ -208,6 +208,29 @@ export const closed = (s: Season) => !s.active || Date.now() >= s.closes || Date
 export function guardAdmin(m: Member) {
   requireThat(m.role === 'admin', 403, 'Admin access required.')
 }
+// A display label only. Authentication, credits and grants use stable person IDs.
+export function username(value: unknown, person: string) {
+  requireThat(typeof value === 'string' && !/[\p{Cc}\p{Cf}]/u.test(value), 400, 'Enter a username.')
+  const name = value.normalize('NFKC').trim().replace(/ +/g, ' ')
+  const ownLabel = 'Member ' + person.slice(0, 6).toUpperCase()
+  if (name.toUpperCase() === ownLabel.toUpperCase()) return ownLabel
+  requireThat(
+    name.length >= 1 &&
+      name.length <= 24 &&
+      /^[\p{L}\p{Nd}_][\p{L}\p{M}\p{Nd} ._'’-]*$/u.test(name) &&
+      /\p{L}/u.test(name) &&
+      !/\p{Default_Ignorable_Code_Point}/u.test(name),
+    400,
+    'Use up to 24 characters, including at least one letter.'
+  )
+  requireThat((name.match(/\p{Nd}/gu)?.length ?? 0) < 7, 400, 'Leave phone numbers out of your username.')
+  requireThat(
+    !/^(?:member [0-9a-f]{6}|everyone|driver|__proto__|constructor|prototype)$/i.test(name),
+    400,
+    'Choose another username.'
+  )
+  return name
+}
 export function reason(x: unknown) {
   const s = String(x ?? '').trim()
   requireThat(

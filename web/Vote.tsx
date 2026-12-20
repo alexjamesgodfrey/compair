@@ -13,7 +13,8 @@ import { call, explain } from './session.ts'
 import { Avatar } from './Avatar.tsx'
 import { Photo, ErrorLine, Delta, points } from './common.tsx'
 import type { Ballot, Profile } from './common.tsx'
-type Rating = { id: string; before: number; score: number; change: number }
+import type { Avatar as Picture } from '../src/avatar.ts'
+type Rating = { id: string; before: number; score: number; change: number; avatar?: Picture }
 type Props = {
   me: Profile
   update: (m: Profile) => void
@@ -185,7 +186,13 @@ export function Vote({ me, update, board, initial }: Props) {
       previous.current = ballot?.entries?.map((e) => e.shots[0]) ?? []
       const flash = kind !== 'undo' && data.ratings?.length === 2
       const duration = flash ? (reduced() ? 650 : 950) : 0
-      if (flash) feedback(data.ratings)
+      if (flash)
+        feedback(
+          data.ratings.map((r: Rating) => {
+            const shot = ballot?.entries.find((e) => e.id === r.id)?.shots[0]
+            return { ...r, avatar: shot ? data.avatars?.[shot] : undefined }
+          })
+        )
       if (kind !== 'undo' && data.count > 0 && data.count % config.unlock === 0) {
         remember({ continued: null, pair: undefined })
         await new Promise((resolve) => window.setTimeout(resolve, duration))
@@ -270,7 +277,7 @@ export function Vote({ me, update, board, initial }: Props) {
           {me.restricted
             ? 'Contact the organizer for help.'
             : round && me.count === config.unlock
-              ? 'Rankings and activity unlocked.'
+              ? 'Rankings, stats and activity unlocked.'
               : ballot?.done
                 ? 'No new pairs are available right now.'
                 : me.count + ' choices saved this season.'}
@@ -354,16 +361,18 @@ export function Vote({ me, update, board, initial }: Props) {
                       )}
                     </span>
                   </span>
-                  {side?.avatar && (
-                    <span className="uploader">
-                      <Avatar value={side.avatar} />
-                      {chosen && (
-                        <span className="selectedMark">
-                          <CheckIcon />
-                        </span>
-                      )}
-                    </span>
-                  )}
+                  <span className="uploader" aria-hidden="true">
+                    {rating?.avatar ? (
+                      <Avatar value={rating.avatar} />
+                    ) : (
+                      <span className="avatar mystery">?</span>
+                    )}
+                    {chosen && rating && (
+                      <span className="selectedMark">
+                        <CheckIcon />
+                      </span>
+                    )}
+                  </span>
                   {rating && <Flash rating={rating} />}
                 </button>
                 {side && <Reactions items={side.reactions} />}

@@ -44,7 +44,7 @@ Use a local document like this. The number is fictional. Provide actual reviewed
 }
 ```
 
-A box records x, y, width and height as fractions of the oriented image. Consolidate repeated sightings into the same entry and place the best shot first. The organizer supplies names. Unmatched contributors get fixed neutral labels. Leave a phone unknown until it can be verified and linked privately.
+A box records x, y, width and height as fractions of the oriented image. Consolidate repeated sightings into the same entry and place the best shot first. The organizer supplies initial names. Unmatched contributors get neutral labels. Members can change their own username in Account. A rename updates credit and activity displays across seasons. Identity, votes and access are tied to the person ID. Leave a phone unknown until it can be verified and linked privately.
 
 ```sh
 npm run seed -- --input private/intake.json --key-file private/phone.key --output private/ready

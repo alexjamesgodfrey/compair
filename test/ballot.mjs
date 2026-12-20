@@ -37,6 +37,8 @@ for (const engine of [chromium, webkit]) {
         )
       )
       assert.equal(images.length, 4)
+      assert.deepEqual(await page.locator('.choose .mystery').allTextContents(), ['?', '?'])
+      assert.equal(await page.locator('.uploader canvas,.uploader svg').count(), 0)
       return images
     }
     const check = async (expected) =>
@@ -62,6 +64,7 @@ for (const engine of [chromium, webkit]) {
       return res.json()
     }
     const { entries } = await post(voter, 'ballot', {})
+    assert(!/avatar|pixels|seed/.test(JSON.stringify(entries)))
     const owners = entries.map((e) => Number(e.shots[0].slice(-12)) % 17)
     assert.notEqual(owners[0], owners[1])
     const colors = [
@@ -73,6 +76,8 @@ for (const engine of [chromium, webkit]) {
       await post(member, 'avatar', { pixels })
     }
     const checkAvatars = async () => {
+      await page.locator('.choice .ratingFlash').nth(1).waitFor()
+      assert.equal(await page.locator('.choose .mystery').count(), 0)
       const actual = await page
         .locator('.choose .uploader canvas')
         .evaluateAll((images) =>
@@ -85,20 +90,26 @@ for (const engine of [chromium, webkit]) {
     }
     await page.goto(origin + '/fixture/' + voter)
     const first = await showPair()
-    await checkAvatars()
+    await page.route('**/api/vote*', (r) => r.fulfill({ status: 503, json: { error: 'Try again.' } }), {
+      times: 1,
+    })
     await page.locator('.choose').first().tap()
+    await page.getByRole('alert').filter({ hasText: 'Try again.' }).waitFor()
+    await check(first)
+    await page.locator('.choose').first().tap()
+    await checkAvatars()
+    assert.equal(await page.locator('.selectedMark').count(), 1)
     await hint(9)
     const next = await showPair()
     assert(first.some((x, i) => x !== next[i]))
     await button('Undo').tap()
     await hint(10)
     await check(first)
-    await checkAvatars()
     await page.reload()
     await check(first)
-    await checkAvatars()
     await button('Draw').tap()
     await page.locator('.choice[data-draw=true] .ratingFlash').nth(1).waitFor()
+    await checkAvatars()
     assert.equal(await page.locator('.selectedMark').count(), 0)
     await hint(9)
     await check(next)
@@ -111,9 +122,9 @@ for (const engine of [chromium, webkit]) {
     await page.keyboard.press('u')
     await hint(10)
     await check(first)
-    await checkAvatars()
     assert(await button('Undo').isDisabled())
     await page.keyboard.press('d')
+    await checkAvatars()
     await hint(9)
     await check(next)
     await page.keyboard.press('s')
