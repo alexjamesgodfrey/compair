@@ -26,7 +26,7 @@ import type { ActivityData, DetailData } from './Results.tsx'
 import { Admin } from './Admin.tsx'
 import './style.css'
 import './voting.css'
-import { Avatar, AvatarEditor } from './Avatar.tsx'
+import { MemberName, AvatarEditor } from './Avatar.tsx'
 import './entrance.css'
 const brand = (
   <a className="brand" aria-label={config.title + ' home'} href="/">
@@ -271,12 +271,16 @@ function Account({
   return (
     <section className="account">
       <h1>{me.requiresConsent ? 'Before you vote' : 'Your account'}</h1>
-      <div className="fixedName">
-        <span className="sub">Display name</span>
-        <strong>{me.alias}</strong>
-      </div>
-      {!me.requiresConsent && me.avatar && (
+      {me.requiresConsent || !me.avatar ? (
+        <div className="fixedName">
+          <span className="sub">Display name</span>
+          <strong>
+            <MemberName name={me.alias} picture={me.avatar} />
+          </strong>
+        </div>
+      ) : (
         <AvatarEditor
+          name={me.alias}
           value={me.avatar}
           onBusy={upload}
           disabled={busy}
@@ -481,19 +485,21 @@ function App() {
     }
     let live = true,
       running = false,
-      version = !refresh ? initial.current?.board?.snapshot || '' : ''
+      version = !refresh ? initial.current?.board?.snapshot || '' : '',
+      catalogSize = initial.current?.board?.scores.length
     async function update() {
       if (document.hidden || running) return
       running = true
       try {
         if (version) {
           const v = await call('version')
-          if (v.version === version) return
+          if (v.version === version && v.catalogSize === catalogSize) return
         }
         const b = await call<Board>('board')
         if (live) {
           load(b)
           version = b.snapshot
+          catalogSize = b.scores.length
           fail('')
         }
       } catch (e: any) {
@@ -539,8 +545,7 @@ function App() {
   )
   const account = me && !me.requiresConsent && (
     <button title="Account" className="alias" onClick={() => go('Account')}>
-      {me.avatar && <Avatar value={me.avatar} />}
-      <span>{me.alias}</span>
+      <MemberName name={me.alias} picture={me.avatar} />
     </button>
   )
   const logged = me && !me.requiresConsent

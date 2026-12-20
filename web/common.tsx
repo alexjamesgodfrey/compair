@@ -7,6 +7,7 @@ import type { Crops } from './crops.ts'
 import type { Score } from '../src/model.ts'
 import type { Catalog } from '../src/types.ts'
 import type { Avatar as Picture } from '../src/avatar.ts'
+import type { Pictures } from './Avatar.tsx'
 export type Profile = {
   avatar: Picture
   originals: boolean
@@ -41,6 +42,7 @@ export type Board = {
   scores: Score[]
   cards: Record<string, Catalog>
   divisive: Score[]
+  avatars: Pictures
   contributors: { alias: string; count: number; mean: number }[]
 }
 export type Ballot = {
@@ -262,8 +264,8 @@ export function PrivacyNote() {
       </p>
       <p>
         After {config.unlock} choices, voters can see names, votes and plate ratings. Contributor credit is
-        optional. Original group members can see full photos and uploader avatars. Other voters see redacted
-        context. Messages reactions appear without names.
+        optional. Original group members can see full photos and uploaded avatars. Other voters see redacted
+        photos and illustrated avatars beside other people’s names. Messages reactions appear without names.
       </p>
       <p>
         Each number has one history. We review unusual voting speeds, patterns and rating shifts. A keyed

@@ -194,11 +194,19 @@ try {
   const detail = await call('detail?id=' + ids[0])
   assert(detail.history.every((x) => Number.isFinite(x.score)))
   assert.equal(detail.timeline[0].emoji, '👍')
-  assert.equal((await call('activity')).events.length, 14)
+  await call('avatar', 1, { pixels })
+  const activity = await call('activity')
+  assert.equal(activity.events.length, 14)
+  assert.equal(activity.avatars['Synthetic 1'].pixels, pixels)
+  assert.equal(Object.keys(activity.avatars).length, 5)
+  assert.equal((await call('version')).catalogSize, 195)
   const group = { people: users.slice(1, 3).map((x) => x.id), restore: false }
   const preview = await call('admin/preview', 0, group)
   const correction = { ...group, reason: 'Check atomic writes', expected: preview.expected }
   await call('admin/apply', 0, correction)
+  const history = await call('admin/revisions', 0, {})
+  assert.deepEqual(history.revisions[0].names.sort(), ['Synthetic 1', 'Synthetic 2'])
+  assert.equal(history.avatars['Synthetic 1'].pixels, pixels)
   await call('admin/apply', 0, correction, 409)
   assert.equal((await call('board')).total, 12)
   group.restore = true

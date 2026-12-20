@@ -278,6 +278,129 @@ test('original media and uploader avatars require explicit group membership even
   assert.notEqual((await request(h, 'avatar', i, { pixels: null })).seed, cleared.seed)
 })
 
+test('named avatars follow the visible names, viewer permissions, credit setting and profile changes', async () => {
+  const h = setup(undefined, 32)
+  h.db.prepare('INSERT INTO original_members VALUES(2026,?)').run(h.ids[0])
+  h.db.exec('UPDATE seasons SET enrollment=1')
+  const pixels = Buffer.alloc(96 * 96 * 3, 82).toString('base64')
+  const photo = await request(h, 'avatar', 1, { pixels })
+  const alias = 'Cobalt, Jr.'
+  h.db.prepare('UPDATE people SET alias=? WHERE id=?').run(alias, h.ids[1])
+  const ballots = []
+  for (const user of [0, 1, 2]) {
+    for (let j = 0; j < config.unlock; j++) {
+      const pair = await deal(h, user)
+      if (user === 1) ballots.push(pair)
+      await vote(h, pair, j % 2 ? 'draw' : 'choice', user)
+    }
+  }
+  await h.settle()
+  // Give this fixture a guaranteed ranked contribution, without a self vote.
+  const eligible = get(
+    h,
+    `SELECT id FROM entries WHERE EXISTS
+    (SELECT 1 FROM live_votes v WHERE entries.id IN (v.a,v.b))
+    AND NOT EXISTS (SELECT 1 FROM live_votes v WHERE v.voter=? AND entries.id IN (v.a,v.b))`,
+    h.ids[1]
+  )
+  h.db.prepare('UPDATE uploads SET owner=? WHERE id=?').run(h.ids[1], eligible.id)
+  const id = ballots[0].entries[0].id
+  const via = (i: number) =>
+    request(h, 'resume', i, { scope: h.ids[i], year: 2026, page: 'Activity', detail: id })
+  for (const i of [0, 1, 2]) {
+    const { board, activity, detail } = await via(i)
+    const expected = i === 2 ? { seed: photo.seed, pixels: null } : photo
+    assert.deepEqual(board.avatars[alias], expected)
+    assert.deepEqual(activity.avatars[alias], expected)
+    assert.deepEqual(detail.avatars[alias], expected)
+    assert.deepEqual(Object.keys(board.avatars).sort(), board.contributors.map((c: any) => c.alias).sort())
+    assert.deepEqual(Object.keys(activity.avatars).sort(), activity.names)
+    assert.deepEqual(
+      Object.keys(detail.avatars).sort(),
+      [...new Set(detail.votes.map((v: any) => v.alias))].sort()
+    )
+    assert.equal(JSON.stringify(activity).split(pixels).length, i === 2 ? 1 : 2)
+    for (const response of [board, activity, detail]) {
+      assert(!JSON.stringify(response).includes(h.ids[1]))
+      assert(!JSON.stringify(response).includes(h.numbers[1]))
+    }
+  }
+  const selected = await request(h, 'activity', 0, { member: alias })
+  assert.equal(selected.events.length, config.unlock)
+  assert.equal((await request(h, 'activity', 0, { member: 'Guest 9' })).filter, '')
+  const target = await request(h, 'admin/lookup', 0, { phone: h.numbers[1] })
+  assert.deepEqual(target.avatar, photo)
+  assert.deepEqual(
+    (await request(h, 'admin/signals', 0, {})).find((s: any) => s.alias === alias).avatar,
+    photo
+  )
+  await request(h, 'profile', 1, { credits: false })
+  assert(!Object.hasOwn((await via(0)).board.avatars, alias))
+  const group = { people: [h.ids[1]], restore: false }
+  const { expected } = await request(h, 'admin/preview', 0, group)
+  await request(h, 'admin/apply', 0, { ...group, expected, reason: 'Fixture correction' })
+  const history = await request(h, 'admin/revisions', 0, {})
+  assert.deepEqual(history.revisions[0].names, [alias])
+  assert.deepEqual(history.avatars[alias], photo)
+  assert(!Object.hasOwn((await via(0)).activity.avatars, alias))
+  const reset = await request(h, 'avatar', 1, { pixels: null })
+  assert.deepEqual((await request(h, 'admin/revisions', 0, {})).avatars[alias], reset)
+  assert(!JSON.stringify(await request(h, 'admin/export', 0, { format: 'json' })).includes(pixels))
+})
+
+test('new photos join a running contest before the next vote without mutating history or backup replay', async () => {
+  const h = setup(undefined, 12)
+  for (let i = 0; i < config.unlock; i++) await vote(h, await deal(h), 'choice')
+  await h.settle()
+  const before = await request(h, 'board')
+  const stored = h.db.prepare('SELECT * FROM snapshots ORDER BY rowid').all()
+  const receipts = h.db.prepare('SELECT * FROM rating_receipts ORDER BY event').all()
+  const id = randomUUID()
+  h.db
+    .prepare("INSERT INTO uploads VALUES(?,2026,?,99,'2026-01-02T00:00:00Z','👍','reviewed')")
+    .run(id, h.ids[1])
+  h.db.prepare("INSERT INTO entries VALUES(?,2026,'New plate','CA',1)").run(id)
+  h.db.prepare("INSERT INTO shots VALUES(?,?,?,'[0,0,1,1]',0,1)").run(id, id, id)
+  h.db.prepare("INSERT INTO reaction_events VALUES(?,0,100,'add','👍')").run(id)
+  const expanded = await request(h, 'board')
+  assert.equal(expanded.snapshot, before.snapshot)
+  assert.equal(expanded.total, before.total)
+  assert.deepEqual(expanded.scores.slice(0, -1), before.scores)
+  assert.equal(expanded.scores.at(-1).score, config.ranking.base)
+  assert.equal(expanded.scores.at(-1).rank, 0)
+  assert.equal((await request(h, 'version')).catalogSize, 13)
+  const detail = await request(h, 'detail?id=' + id)
+  assert.deepEqual(detail.history, [])
+  assert.deepEqual(detail.reactions, ['👍'])
+  assert.equal(detail.timeline[0].emoji, '👍')
+  assert.deepEqual(h.db.prepare('SELECT * FROM snapshots ORDER BY rowid').all(), stored)
+  assert.deepEqual(h.db.prepare('SELECT * FROM rating_receipts ORDER BY event').all(), receipts)
+  const archive = (await backup(h.env)).split('/')[2]
+  const restored = new DatabaseSync(':memory:')
+  const report = restoreArchive(
+    restored,
+    archive,
+    (name) => h.blobs.get('backup/v2/' + archive + '/' + name)!,
+    h.env.ARCHIVE_KEY
+  )
+  assert.equal(report.checked, 1)
+  assert.equal(report.stale, 0)
+  assert.equal(restored.prepare('SELECT count(*) n FROM entries').get()!.n, 13)
+  restored.close()
+  const own = await deal(h, 1)
+  assert(!own.entries.some((e) => e.id === id))
+  const fresh = await deal(h)
+  assert(fresh.entries.some((e) => e.id === id))
+  await vote(h, fresh)
+  await h.settle()
+  const after = await request(h, 'detail?id=' + id)
+  assert.equal(after.history.length, 1)
+  assert.equal(after.entry.games, 1)
+  assert.equal(after.entry.draws, 1)
+  assert(Number.isFinite(after.history[0].score))
+  assert.deepEqual(h.db.prepare('SELECT * FROM rating_receipts ORDER BY event').all().slice(0, -1), receipts)
+})
+
 test('an encrypted archive restores avatar, original membership, pending replay, held replay and mixed outcomes', async () => {
   const h = setup()
   h.db.prepare('INSERT INTO original_members VALUES(2026,?)').run(h.ids[0])

@@ -24,7 +24,7 @@ Open <http://127.0.0.1:5173>. Choose **Start voting**, **Explore rankings** or *
 - The browser prepares up to three pairs ahead, including both photos and close-ups for original members. After each round, keep voting or open the standings.
 - The first ten active choices unlock rankings, activity and individual score histories. Undoing the tenth relocks them. The threshold is configurable.
 - The board shows coverage, provisional results, ties and score uncertainty. Voters can inspect opponents, member choices and their own agreement with the group. Contributor credit is optional.
-- In Account, shuffle the random racing helmet or upload a photo. Only original members see uploader avatars and the separately authorized full photos. Other members see reviewed, redacted versions.
+- In Account, shuffle the random racing helmet or upload a photo. Avatars accompany names in contributor standings, activity, vote histories and admin tools. Only the uploader and original group see a profile photo. Other voters see illustrations and redacted scenes.
 - The organizer can invite people, open enrollment, preview corrections, restore excluded votes, inspect revisions and download a ranked sequence.
 
 Compair uses a regularized Bradley–Terry model on the Elo scale. Every displayed vote change compares the complete fit immediately before that event with the complete fit immediately after it. The [ranking notes](docs/ranking.md) describe the algorithm and its limitations.

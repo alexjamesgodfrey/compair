@@ -138,10 +138,17 @@ export function restoreArchive(
         history
       )
       if (prior.version === MODEL || prior.version === previousModel) {
-        const scores = fit(ids, votes as unknown as Vote[]).scores
         const original: Score[] = JSON.parse(String(prior.scores))
-        assert.equal(original.length, scores.length)
         const byId = new Map(original.map((s) => [s.id, s]))
+        const catalog = new Set(ids)
+        assert.equal(original.length, byId.size)
+        // A contest can gain entries between the last vote and the backup.
+        // Verify the exact published field. fit rejects any missing participant.
+        assert(
+          original.every((s) => catalog.has(s.id)),
+          'Unknown plate in saved standings.'
+        )
+        const scores = fit([...byId.keys()], votes as unknown as Vote[]).scores
         assert(
           scores.every((s) => {
             const stored = byId.get(s.id)

@@ -228,7 +228,7 @@ export async function api(
     }
     if (me.unlocked && !requiresConsent && ['Rankings', 'Activity', 'Admin'].includes(page)) {
       const r = await results(db, s)
-      const board = publicBoard(r)
+      const board = await publicBoard(db, r, m)
       const selected =
         same && typeof body.detail === 'string' && Object.hasOwn(board.cards, body.detail) && page !== 'Admin'
           ? body.detail
@@ -236,8 +236,8 @@ export async function api(
       return json({
         ...base,
         board,
-        activity: page === 'Activity' ? activity(r, '', m, Number(body.memberVote)) : undefined,
-        detail: selected ? await detail(db, s, r, selected) : undefined,
+        activity: page === 'Activity' ? await activity(db, r, '', m, Number(body.memberVote)) : undefined,
+        detail: selected ? await detail(db, s, r, selected, m) : undefined,
       })
     }
     return json(base)
@@ -337,20 +337,21 @@ export async function api(
       await budget(db, 'analysis:' + m.id, 20, 60000)
       requireThat(unlocked, 403, `Make ${config.unlock} active choices to unlock results.`)
       const r = await results(db, s)
-      return action === 'export' ? exportData(db, s, r, body.format) : json(await signals(db, y, r))
+      return action === 'export' ? exportData(db, s, r, body.format) : json(await signals(db, y, r, m))
     }
     return json(await admin(env, s, m, action, body, unlocked))
   }
   requireThat(unlocked, 403, `Make ${config.unlock} active choices to unlock standings and activity.`)
   requireThat(!post || route === 'activity', 405)
   if (route === 'version') {
-    const v = await one<{ id: string; final: number; mark: number; cutoff: number }>(
+    const v = await one<{ id: string; final: number; mark: number; cutoff: number; size: number }>(
       db,
-      `SELECT id,final,cutoff,(${watermark}) mark FROM snapshots WHERE id=?`,
+      `SELECT id,final,cutoff,(${watermark}) mark,(SELECT count(*) FROM entries WHERE year=snapshots.year AND live=1) size FROM snapshots WHERE id=?`,
       y,
       s.current_snapshot
     )
     return json({
+      catalogSize: v?.size,
       version: v && v.mark === v.cutoff && Boolean(v.final) === Date.now() >= s.closes ? v.id : null,
       closed: closed(s),
     })
@@ -358,9 +359,9 @@ export async function api(
   requireThat(route === 'board' || route === 'activity' || route === 'detail', 404, 'Unknown route.')
   const result = await results(db, s)
   if (route === 'activity')
-    return json(activity(result, post && typeof body.member === 'string' ? body.member : '', m))
-  if (route === 'detail') return json(await detail(db, s, result, url.searchParams.get('id') || ''))
-  return json(publicBoard(result))
+    return json(await activity(db, result, post && typeof body.member === 'string' ? body.member : '', m))
+  if (route === 'detail') return json(await detail(db, s, result, url.searchParams.get('id') || '', m))
+  return json(await publicBoard(db, result, m))
 }
 export async function serve(req: Request, env: Env, ctx: ExecutionContext, auth = verify) {
   try {

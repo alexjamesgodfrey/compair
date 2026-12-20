@@ -12,6 +12,8 @@ Votes become visible by display name after the configured threshold. Network sig
 
 Only public artwork belongs on the landing page. Any optional deployment-specific background can be fetched by anyone before login. Use a separately approved flattened asset. The demo and staging use only the fictional image. Individual crops, contexts, sender records, backups and exports are never static public assets.
 
+Each response includes avatars only for the names visible in that view. The server sends uploaded profile thumbnails only to their owner and to original group members for that season. Others see illustrations. On ballots those illustrations are specific to the shot, so an outside voter cannot match them to a contributor by seed. The organizer’s export excludes avatar data.
+
 The signed-in bootstrap accepts a Clerk session cookie only on a same-origin JSON POST. It verifies the token, membership, role and vote threshold before returning private data with `Cache-Control: private, no-store`. Browser history carries navigation hints such as the selected view, search and scroll position. The server never trusts a hint to grant access. The production client holds decoded previews in memory only. A locked voter can retrieve the first crop of each queued entry while their current ballot is active. Viewing context still requires the current ballot or unlocked results. The standalone demo alone saves its fictional SQLite database in per-tab session storage.
 
 ## Release safety

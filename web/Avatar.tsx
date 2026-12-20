@@ -79,6 +79,31 @@ export function Avatar({ value }: { value: Picture }) {
   return value.pixels ? <Thumbnail pixels={value.pixels} /> : <Helmet seed={value.seed} />
 }
 
+export type Pictures = Record<string, Picture>
+
+export function MemberName({
+  name,
+  picture,
+  prefix = '',
+  suffix = '',
+}: {
+  name: string
+  picture?: Picture
+  prefix?: string
+  suffix?: string
+}) {
+  return (
+    <span className="memberName">
+      {picture?.seed ? <Avatar value={picture} /> : <Helmet seed="" />}
+      <span>
+        {prefix}
+        {name}
+        {suffix}
+      </span>
+    </span>
+  )
+}
+
 async function thumbnail(file: File) {
   if (file.size > 20 * 1024 * 1024) throw Error('Choose a photo smaller than 20 MB.')
   if (!/^image\/(jpeg|png|webp|avif|heic|heif|gif)$/.test(file.type))
@@ -113,11 +138,13 @@ async function thumbnail(file: File) {
 
 export function AvatarEditor({
   value,
+  name,
   changed,
   disabled,
   onBusy,
 }: {
   value: Picture
+  name: string
   changed: (v: Picture) => void
   disabled: boolean
   onBusy: (b: boolean) => void
@@ -141,7 +168,12 @@ export function AvatarEditor({
   }
   return (
     <div className="avatarEditor">
-      <Avatar value={value} />
+      <div className="fixedName">
+        <span className="sub">Display name</span>
+        <strong>
+          <MemberName name={name} picture={value} />
+        </strong>
+      </div>
       <div>
         <div className="avatarButtons">
           <input
@@ -171,7 +203,7 @@ export function AvatarEditor({
           </button>
         </div>
         <div role="status" className="sub">
-          {busy ? 'Saving…' : notice || 'Shown on your photos to group members.'}
+          {busy ? 'Saving…' : notice || 'Only you and the original group see your photo.'}
         </div>
         <ErrorLine message={error} />
       </div>

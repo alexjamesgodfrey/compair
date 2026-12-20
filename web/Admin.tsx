@@ -4,10 +4,14 @@ import { call, download, demo } from './session.ts'
 import { ErrorLine, Primary, useAction, when } from './common.tsx'
 import type { Board, Profile } from './common.tsx'
 import type { Score } from '../src/model.ts'
+import { MemberName } from './Avatar.tsx'
+import type { Pictures } from './Avatar.tsx'
+import type { Avatar } from '../src/avatar.ts'
 type Voter = {
   found: boolean
   id: string
   alias: string
+  avatar: Avatar
   excluded: boolean
   invited: boolean
   history: { id: number; at: number; kind: string; winner: string; a: string; b: string; reason: string }[]
@@ -30,7 +34,18 @@ export function Admin({ me, board, refresh }: { me: Profile; board?: Board; refr
     [preview, simulate] = useState<Preview>(),
     [notice, say] = useState(''),
     [signals, flag] = useState<any[]>([]),
-    [versions, history] = useState<any[]>([]),
+    [versions, history] = useState<{
+      revisions: {
+        id: string
+        created: number
+        names: string[]
+        kind: string
+        reason: string
+        version: string
+        actor_alias: string | null
+      }[]
+      avatars: Pictures
+    }>(),
     [revision, inspect] = useState<any>()
   const { run, error, busy, setError } = useAction()
   const load = async () => set(await manage('settings'))
@@ -51,6 +66,9 @@ export function Admin({ me, board, refresh }: { me: Profile; board?: Board; refr
     why('')
     simulate(undefined)
     choose([])
+    history(undefined)
+    flag([])
+    inspect(undefined)
     await load()
     refresh()
   }
@@ -114,7 +132,7 @@ export function Admin({ me, board, refresh }: { me: Profile; board?: Board; refr
         {notice}
       </div>
       <h2>Member access</h2>
-      {demo && <p>Demo member Cobalt uses +1 202 555 0101. Use sample numbers only.</p>}
+      {demo && <p>Try +1 202 555 0101. Use sample numbers only.</p>}
       <form
         className="lookup"
         onSubmit={(e) => {
@@ -143,7 +161,8 @@ export function Admin({ me, board, refresh }: { me: Profile; board?: Board; refr
           {target.found ? (
             <>
               <h3>
-                {target.alias} · {target.excluded ? 'Excluded' : 'Active'}
+                <MemberName name={target.alias} picture={target.avatar} /> ·{' '}
+                {target.excluded ? 'Excluded' : 'Active'}
               </h3>
               {me.unlocked && (
                 <>
@@ -240,7 +259,7 @@ export function Admin({ me, board, refresh }: { me: Profile; board?: Board; refr
                   simulate(undefined)
                 }}
               >
-                {p.alias} ×
+                <MemberName name={p.alias} picture={p.avatar} /> ×
               </button>
             ))}
           </div>
@@ -320,10 +339,7 @@ export function Admin({ me, board, refresh }: { me: Profile; board?: Board; refr
             >
               Review signals
             </button>
-            <button
-              className="secondary"
-              onClick={() => run(async () => history((await manage('revisions')).revisions))}
-            >
+            <button className="secondary" onClick={() => run(async () => history(await manage('revisions')))}>
               Audit revisions
             </button>
             {['csv', 'json'].map((f) => (
@@ -339,7 +355,9 @@ export function Admin({ me, board, refresh }: { me: Profile; board?: Board; refr
           </div>
           {signals.map((r) => (
             <div key={r.id} className="audit">
-              <strong>{r.alias}</strong>
+              <strong>
+                <MemberName name={r.alias} picture={r.avatar} />
+              </strong>
               <div>
                 {Math.round(r.influence.maxPoints)} pt max change
                 <details>
@@ -354,19 +372,27 @@ export function Admin({ me, board, refresh }: { me: Profile; board?: Board; refr
               </div>
             </div>
           ))}
-          {versions.map((v) => (
+          {versions?.revisions.map((v) => (
             <button
               key={v.id}
-              className="simpleRow"
+              className="simpleRow revision"
               onClick={() => run(async () => inspect(await manage('revision', { id: v.id })))}
             >
               <div>{when(v.created)}</div>
-              <div>
-                {v.people} {v.kind || 'Final'}
+              <div className="revisionNames">
+                {v.names.map((name) => (
+                  <MemberName key={name} name={name} picture={versions.avatars[name]} />
+                ))}
+                {v.kind || 'Final'}
               </div>
               <div>
                 {v.reason || v.version}
-                {v.actor_alias ? ' · ' + v.actor_alias : ''}
+                {v.actor_alias && (
+                  <>
+                    {' '}
+                    · <MemberName name={v.actor_alias} picture={versions.avatars[v.actor_alias]} />
+                  </>
+                )}
               </div>
             </button>
           ))}

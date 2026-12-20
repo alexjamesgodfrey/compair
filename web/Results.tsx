@@ -6,6 +6,9 @@ import { call, explain } from './session.ts'
 import { Modal, Photo, when, ErrorLine, useAction, Delta } from './common.tsx'
 import type { Board, PublicVote, Profile } from './common.tsx'
 import type { Score } from '../src/model.ts'
+import { MemberName } from './Avatar.tsx'
+import type { Pictures } from './Avatar.tsx'
+import { MemberFilter } from './MemberFilter.tsx'
 type Select = (id: string) => void
 type Data = { data: Board; open: Select }
 const number = (x: number) => Math.round(x).toLocaleString('en-US')
@@ -90,10 +93,9 @@ export function Rankings({ data: d, open }: Data) {
               Average rating across each contributor’s ranked plates. Only people who opted in appear here.
             </p>
             {d.contributors.map((c, i) => (
-              <div key={c.alias} className="simpleRow">
-                <div>
-                  {i + 1}. {c.alias}
-                </div>
+              <div key={c.alias} className="simpleRow contributor">
+                <span>{i + 1}.</span>
+                <MemberName name={c.alias} picture={d.avatars[c.alias]} />
                 <div>
                   {c.count} {c.count === 1 ? 'plate' : 'plates'}
                 </div>
@@ -209,7 +211,7 @@ function MathNote({ data: d }: { data: Board }) {
     </details>
   )
 }
-export function Feed({ events, data, open }: { events: PublicVote[] } & Data) {
+export function Feed({ events, data, open, pictures }: { events: PublicVote[]; pictures: Pictures } & Data) {
   const field = position().detail ? 'detailCount' : 'listCount'
   const [count, limit] = useState(() => position()[field] || 30)
   return (
@@ -217,7 +219,9 @@ export function Feed({ events, data, open }: { events: PublicVote[] } & Data) {
       {events.slice(0, count).map((v) => (
         <div className="event" key={v.id}>
           <div className="byline">
-            <strong>{v.alias}</strong>
+            <strong>
+              <MemberName name={v.alias} picture={pictures[v.alias]} />
+            </strong>
             <time className="sub" dateTime={new Date(v.at).toISOString()}>
               {when(v.at)}
             </time>
@@ -265,6 +269,7 @@ export function Feed({ events, data, open }: { events: PublicVote[] } & Data) {
 }
 export type ActivityData = {
   names: string[]
+  avatars: Pictures
   filter: string
   memberVotes: number[]
   member: string
@@ -288,7 +293,13 @@ export function Activity({ data, open, me, initial }: Data & { me: Profile; init
     fail('')
     call<ActivityData>('activity', { member })
       .then((x) => {
-        if (live) show(x)
+        if (live) {
+          show(x)
+          if (x.filter !== member) {
+            remember({ memberVote: undefined, listCount: 30 })
+            set(x.filter)
+          }
+        }
       })
       .catch((e) => {
         if (live) fail(explain(e))
@@ -304,26 +315,26 @@ export function Activity({ data, open, me, initial }: Data & { me: Profile; init
     <section className="results">
       <div className="titleRow">
         <h1>Activity</h1>
-        <select
-          aria-label="Filter by member"
-          value={member}
-          onChange={(e) => {
-            remember({ memberVote: a.memberVotes[e.target.selectedIndex - 1], listCount: 30 })
-            set(e.target.value)
+        <MemberFilter
+          names={a.names}
+          pictures={a.avatars}
+          selected={member}
+          self={me.alias}
+          onChange={(name) => {
+            remember({ memberVote: a.memberVotes[a.names.indexOf(name)], listCount: 30 })
+            set(name)
           }}
-        >
-          <option value="">Everyone</option>
-          {a.names.map((n) => (
-            <option key={n} value={n}>
-              {n === me.alias ? 'Me · ' : ''}
-              {n}
-            </option>
-          ))}
-        </select>
+        />
       </div>
       <ErrorLine message={error} />
       <div className="full">
-        <h2>{a.member === me.alias ? 'Your top picks' : a.member + '’s top picks'}</h2>
+        <h2>
+          {a.member === me.alias ? (
+            'Your top picks'
+          ) : (
+            <MemberName name={a.member} picture={a.avatars[a.member]} suffix="’s top picks" />
+          )}
+        </h2>
         <p>
           {a.count} {a.count === 1 ? 'choice' : 'choices'} ·{' '}
           {a.decided
@@ -344,13 +355,14 @@ export function Activity({ data, open, me, initial }: Data & { me: Profile; init
           ))}
         </div>
       </div>
-      <h2>{member ? 'Member history' : 'Latest votes'}</h2>
+      <h2>{a.filter ? 'Member history' : 'Latest votes'}</h2>
       <p className="sub feedNote">Winner first · Rating changes on the Elo scale</p>
-      <Feed events={a.events} data={data} open={open} />
+      <Feed key={a.filter} events={a.events} data={data} open={open} pictures={a.avatars} />
     </section>
   )
 }
 export type DetailData = {
+  avatars: Pictures
   entry: Score
   opponents: { id: string; chance: number; wins: number; draws: number; games: number }[]
   history: { at: number; score: number; id: string; cutoff: number }[]
@@ -457,7 +469,7 @@ export function Detail({
           ))}
           <h3>Votes</h3>
           <p className="sub">Winner first · Elo-scale change at the time of each vote</p>
-          <Feed data={d} open={open} events={result.votes} />
+          <Feed data={d} open={open} events={result.votes} pictures={result.avatars} />
           <h3>Messages reactions</h3>
           <p className="emoji">{result.reactions.join(' ') || 'No active reactions.'}</p>
           {result.timeline.length > 0 && (
@@ -485,6 +497,7 @@ export function Detail({
 }
 function History({ rows }: { rows: DetailData['history'] }) {
   const [point, move] = useState(rows.length - 1)
+  if (!rows.length) return <p>No rating history yet.</p>
   if (rows.length < 2) return <p>One rating snapshot so far.</p>
   const hi = Math.max(config.ranking.base + 10, ...rows.map((x) => x.score)),
     lo = Math.min(config.ranking.base - 10, ...rows.map((x) => x.score))

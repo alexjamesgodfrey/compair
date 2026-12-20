@@ -18,6 +18,14 @@ Verify the recovered member counts, asset hashes, event cutoff, revision links, 
 
 ## Corrections
 
+### Adding entries while voting is open
+
+Back up the contest and check the new photos for duplicates and correct attribution. Publish and verify both private media versions before inserting the new uploads, entries, approved shots and any reactions in one database batch. Keep existing IDs and the original membership list intact. Never replay the initial seed on a populated contest.
+
+New plates appear as unseen in the standings until judged. The next refit includes them automatically. The previous snapshot and old receipts keep their original values. Recovery checks each saved result against the entries that existed in that snapshot, including after a backup between adding photos and the next vote.
+
+### Reviewing votes
+
 Open Admin and look up a verified member by number. Numbers are posted in a request body. They are never part of a shareable URL. Select one or more eligible members and preview a recalculation. Check differences in vote counts, coverage, uncertainty and the podium. Review signal flags and independent evidence. A shared network or a distinctive taste alone is not grounds for exclusion.
 
 An explicit reason is required to apply a change. Never include contact details. The server binds the preview to the organizer, affected identities, operation and ledger snapshot. If a vote arrives or the selection changes, preview again. The transaction appends compensating decisions and a new linked snapshot. A restoration follows the same process. No one can moderate their own history. Corrected attribution that would introduce votes on a voter’s own work blocks restoration.

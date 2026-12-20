@@ -431,9 +431,26 @@
   overflow: hidden;
   flex: none;
 }
+.memberName,
+.everyone {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+  gap: 8px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.memberName .avatar,
+.everyone svg {
+  width: 24px;
+  height: 24px;
+}
+h2 .memberName .avatar {
+  width: 30px;
+  height: 30px;
+}
 .alias {
   display: inline-flex;
-  gap: 9px;
   max-width: 21ch;
 }
 .alias span {
@@ -445,13 +462,13 @@
   height: 29px;
 }
 .avatarEditor {
-  display: flex;
-  gap: 16px;
-  align-items: center;
+  display: grid;
+  gap: 12px;
+  width: 100%;
 }
 .avatarEditor .avatar {
-  width: 68px;
-  height: 68px;
+  width: 44px;
+  height: 44px;
 }
 .avatarButtons {
   display: flex;
@@ -472,10 +489,6 @@
   text-wrap: pretty;
 }
 @media (max-width: 440px) {
-  .avatarEditor {
-    flex-wrap: wrap;
-    gap: 10px;
-  }
   .avatarButtons {
     gap: 6px 14px;
   }

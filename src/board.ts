@@ -1,4 +1,5 @@
 import config from '../config/competition.ts'
+import { namedAvatars } from './avatar.ts'
 import { many, one, requireThat, sql } from './core.ts'
 import { reactionGlyphs, rebuild, summary } from './ledger.ts'
 import { fit, flags, loser, sensitivity, sigmoid } from './model.ts'
@@ -50,6 +51,11 @@ export async function results(db: D1Database, s: Season) {
   )
   const scores: Score[] = JSON.parse(snap.scores)
   for (const x of scores) x.draws ??= 0
+  // An organizer can add plates between decisions. Preserve the immutable
+  // standings and show new plates as unseen until the next ledger refit.
+  const scored = new Set(scores.map((x) => x.id))
+  const additions = Object.keys(cat.cards).filter((id) => !scored.has(id))
+  if (additions.length) scores.push(...fit(additions, []).scores)
   const lookup = new Map(scores.map((x) => [x.id, x]))
   const aliases = new Map(members.map((p) => [p.id, p.alias]))
   const stats = members
@@ -76,7 +82,7 @@ export async function results(db: D1Database, s: Season) {
   return { snap, cat, votes, aliases, scores, stats, split, revision: version?.n || 0 }
 }
 type Results = Awaited<ReturnType<typeof results>>
-export function publicBoard(r: Results) {
+export async function publicBoard(db: D1Database, r: Results, viewer: Member) {
   return {
     year: r.snap.year,
     snapshot: r.snap.id,
@@ -92,6 +98,11 @@ export function publicBoard(r: Results) {
     scores: r.scores,
     cards: r.cat.cards,
     contributors: r.stats,
+    avatars: await namedAvatars(
+      db,
+      viewer,
+      r.stats.map((c) => c.alias)
+    ),
     divisive: r.split.slice(0, 5),
     voters: new Set(r.votes.map((x) => x.voter)).size,
   }
@@ -113,7 +124,7 @@ export function publicVote(v: Vote, r: Results) {
     chance: v.winner === null ? null : v.winner === v.a ? v.probability : 1 - v.probability,
   }
 }
-export function activity(r: Results, view: string, me: Member, memberVote = 0) {
+export async function activity(db: D1Database, r: Results, view: string, me: Member, memberVote = 0) {
   // A vote already visible to the viewer can anchor their filter without
   // persisting a name or depending on the order in which members join.
   const firstVotes = new Map<string, number>()
@@ -123,6 +134,7 @@ export function activity(r: Results, view: string, me: Member, memberVote = 0) {
     if (v.id === memberVote) view = name
   }
   const names = [...firstVotes.keys()].sort()
+  if (!firstVotes.has(view)) view = ''
   const member = view || me.alias,
     group = r.votes.filter((v) => r.aliases.get(v.voter) === member)
   const both = [...new Set(group.flatMap((v) => [v.a, v.b]))]
@@ -149,6 +161,7 @@ export function activity(r: Results, view: string, me: Member, memberVote = 0) {
   }
   return {
     names,
+    avatars: await namedAvatars(db, me, names),
     filter: view,
     memberVotes: names.map((n) => firstVotes.get(n)),
     member,
@@ -162,7 +175,7 @@ export function activity(r: Results, view: string, me: Member, memberVote = 0) {
       .map((v) => publicVote(v, r)),
   }
 }
-export async function detail(db: D1Database, s: Season, r: Results, id: string) {
+export async function detail(db: D1Database, s: Season, r: Results, id: string, viewer: Member) {
   const entry = r.scores.find((x) => x.id === id)
   requireThat(entry, 404, 'Plate unavailable.')
   const related = r.votes.filter((x) => x.a === id || x.b === id)
@@ -180,7 +193,7 @@ export async function detail(db: D1Database, s: Season, r: Results, id: string) 
     db,
     `SELECT s.created AS at,s.id,s.cutoff,json_extract(h.ratings,?) AS score
  FROM rating_history h JOIN snapshots s ON s.id=h.snapshot
- WHERE h.year=? AND (h.cutoff<? OR (h.cutoff=? AND h.final<=?))
+ WHERE h.year=? AND score IS NOT NULL AND (h.cutoff<? OR (h.cutoff=? AND h.final<=?))
  ORDER BY h.cutoff,h.final`,
     '$."' + id + '"',
     s.year,
@@ -203,10 +216,15 @@ export async function detail(db: D1Database, s: Season, r: Results, id: string) 
       .filter((x) => x.id === id)
       .map((x) => reactionGlyphs(x.reactions).join(' '))
       .filter(Boolean),
+    avatars: await namedAvatars(
+      db,
+      viewer,
+      related.flatMap((v) => r.aliases.get(v.voter) ?? [])
+    ),
     votes: related.reverse().map((v) => publicVote(v, r)),
   }
 }
-export async function signals(db: D1Database, y: number, r: Results) {
+export async function signals(db: D1Database, y: number, r: Results, viewer: Member) {
   const peers = await many<{ voter: string; peers: number }>(
     db,
     'SELECT a.voter,count(DISTINCT b.voter) peers FROM signals a JOIN signals b ON a.net=b.net AND a.year=b.year AND a.voter<>b.voter WHERE a.year=? AND a.expires>? AND b.expires>? GROUP BY a.voter',
@@ -214,13 +232,20 @@ export async function signals(db: D1Database, y: number, r: Results) {
     Date.now(),
     Date.now()
   )
-  return [...new Set(r.votes.map((v) => v.voter))].map((id) => {
+  const voters = [...new Set(r.votes.map((v) => v.voter))]
+  const pictures = await namedAvatars(
+    db,
+    viewer,
+    voters.flatMap((id) => r.aliases.get(id) ?? [])
+  )
+  return voters.map((id) => {
     const influence = sensitivity(Object.keys(r.cat.cards), r.votes, r.scores, id)
     const notes = flags(r.votes, id)
     if (influence.maxPoints >= 120) notes.push('Large rating change when removed')
     return {
       id,
       alias: r.aliases.get(id),
+      avatar: pictures[r.aliases.get(id) ?? ''],
       notes,
       peers: peers.find((p) => p.voter === id)?.peers || 0,
       influence,
