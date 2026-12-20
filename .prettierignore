@@ -1,0 +1,12 @@
+private
+node_modules
+infra/node_modules
+.alchemy
+.build
+.cache
+dist
+public
+package-lock.json
+infra/package-lock.json
+docs/licenses
+docs/benchmark.json

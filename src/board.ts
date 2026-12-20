@@ -1,0 +1,304 @@
+import config from '../config/competition.ts'
+import { many, one, requireThat, sql } from './core.ts'
+import { rebuild, summary } from './ledger.ts'
+import { fit, flags, loser, sensitivity, sigmoid } from './model.ts'
+import type { Score, Vote } from './model.ts'
+import type { Member, Season, Snapshot } from './types.ts'
+export async function catalog(db: D1Database, y: number) {
+  const rows = await many<{
+    id: string
+    label: string
+    region: string
+    shot: string
+    owner: string
+    reactions: string
+  }>(
+    db,
+    `SELECT e.id,e.label,e.region,s.id AS shot,u.owner,u.reactions
+ FROM entries e JOIN shots s ON s.entry=e.id JOIN uploads u ON s.upload=u.id WHERE e.year=? AND e.live=1 AND s.approved=1 ORDER BY e.id,s.ordinal,s.id`,
+    y
+  )
+  const cards: Record<string, { id: string; label: string; region: string; shots: string[] }> = {}
+  for (const x of rows) {
+    const v = (cards[x.id] ??= { id: x.id, label: x.label, region: x.region, shots: [] })
+    v.shots.push(x.shot)
+  }
+  return { cards, rows }
+}
+export async function results(db: D1Database, s: Season) {
+  const snap = await rebuild(db, s.year)
+  const [cat, votes, members, version] = await Promise.all([
+    catalog(db, s.year),
+    many<Vote>(
+      db,
+      `SELECT v.id,v.voter,v.at,v.a,v.b,v.winner,v.duration,v.probability,v.aid,
+    r.after_a-r.before_a AS delta_a,r.after_b-r.before_b AS delta_b FROM live_votes v LEFT JOIN rating_receipts r ON r.event=v.id WHERE v.year=? ORDER BY v.id`,
+      s.year
+    ),
+    many<{ id: string; alias: string; credits: number }>(
+      db,
+      'SELECT p.id,p.alias,p.credits FROM people p JOIN memberships m ON m.person=p.id WHERE m.year=? AND p.consent=1',
+      s.year
+    ),
+    one<{ n: number }>(db, 'SELECT count(*) n FROM snapshots WHERE year=? AND final=1', s.year),
+  ])
+  const ids: number[] = JSON.parse(snap.active_ids)
+  requireThat(
+    ids.length === votes.length && votes.every((v, i) => v.id === ids[i]),
+    409,
+    'New votes arrived. Refreshing the standings.'
+  )
+  const scores: Score[] = JSON.parse(snap.scores)
+  const lookup = new Map(scores.map((x) => [x.id, x]))
+  const aliases = new Map(members.map((p) => [p.id, p.alias]))
+  const stats = members
+    .filter((m) => m.credits)
+    .map((m) => {
+      const entries = [...new Set(cat.rows.filter((r) => r.owner === m.id).map((r) => r.id))]
+        .map((id) => lookup.get(id)!)
+        .filter((x) => x?.games)
+      return {
+        alias: m.alias,
+        count: entries.length,
+        mean: entries.reduce((n, e) => n + e.score, 0) / Math.max(1, entries.length),
+      }
+    })
+    .filter((x) => x.count)
+    .sort((a, b) => b.mean - a.mean)
+  const split = scores
+    .filter((x) => x.voters >= config.ranking.provisionalVoters && x.games >= config.ranking.provisionalGames)
+    .map((x) => ({ ...x, split: 1 - Math.abs((2 * x.wins) / x.games - 1) }))
+    .sort((a, b) => b.split - a.split || b.games - a.games)
+  return { snap, cat, votes, aliases, scores, stats, split, revision: version?.n || 0 }
+}
+type Results = Awaited<ReturnType<typeof results>>
+export function publicBoard(r: Results) {
+  return {
+    year: r.snap.year,
+    snapshot: r.snap.id,
+    created: r.snap.created,
+    version: r.snap.version,
+    watermark: r.snap.cutoff,
+    final: !!r.snap.final,
+    revision: r.revision,
+    meta: JSON.parse(r.snap.meta),
+    total: r.votes.length,
+    seen: r.scores.filter((x) => x.games > 0).length,
+    covered: r.scores.filter((x) => x.games >= config.ranking.provisionalGames).length,
+    scores: r.scores,
+    cards: r.cat.cards,
+    contributors: r.stats,
+    divisive: r.split.slice(0, 5),
+    voters: new Set(r.votes.map((x) => x.voter)).size,
+  }
+}
+export function publicVote(v: Vote, r: Results) {
+  return {
+    id: v.id,
+    alias: r.aliases.get(v.voter) ?? 'Driver',
+    at: v.at,
+    winner: v.winner,
+    loser: loser(v),
+    winnerChange: v.winner === v.a ? v.delta_a : v.delta_b,
+    loserChange: v.winner === v.a ? v.delta_b : v.delta_a,
+    chance: v.winner === v.a ? v.probability : 1 - v.probability,
+  }
+}
+export function activity(r: Results, view: string, me: Member) {
+  const names = [...new Set(r.votes.map((v) => r.aliases.get(v.voter) ?? 'Driver'))].sort()
+  const member = view || me.alias,
+    group = r.votes.filter((v) => r.aliases.get(v.voter) === member)
+  const both = [...new Set(group.flatMap((v) => [v.a, v.b]))]
+  const personal = fit(both, group, [], false).scores
+  const picks = personal
+    .filter((x) => x.wins > 0)
+    .map((x) => ({ id: x.id, games: x.games, wins: x.wins, tier: Math.round(x.s * 2) }))
+  const ref = fit(
+    Object.keys(r.cat.cards),
+    r.votes.filter((v) => r.aliases.get(v.voter) !== member),
+    [],
+    false
+  ).scores
+  const lookup = new Map(ref.map((x) => [x.id, x]))
+  let agree = 0,
+    decided = 0
+  for (const v of group) {
+    const win = lookup.get(v.winner)!,
+      loss = lookup.get(loser(v))!
+    if (!win.games || !loss.games || Math.abs(win.score - loss.score) < config.ranking.tiePoints) continue
+    decided++
+    if (win.score > loss.score) agree++
+  }
+  return {
+    names,
+    member,
+    picks,
+    agree,
+    decided,
+    count: group.length,
+    events: (view ? group : r.votes)
+      .slice()
+      .reverse()
+      .map((v) => publicVote(v, r)),
+  }
+}
+export async function detail(db: D1Database, s: Season, r: Results, id: string) {
+  const entry = r.scores.find((x) => x.id === id)
+  requireThat(entry, 404, 'Plate unavailable.')
+  const related = r.votes.filter((x) => x.a === id || x.b === id)
+  const opponents = [...new Set(related.map((v) => (v.a === id ? v.b : v.a)))].map((o) => {
+    const games = related.filter((v) => v.a === o || v.b === o)
+    return {
+      id: o,
+      chance: sigmoid(entry.s - r.scores.find((x) => x.id === o)!.s),
+      wins: games.filter((v) => v.winner === id).length,
+      games: games.length,
+    }
+  })
+  const history = await many<{ at: number; score: number; id: string; cutoff: number }>(
+    db,
+    `SELECT s.created AS at,s.id,s.cutoff,json_extract(h.ratings,?) AS score
+ FROM rating_history h JOIN snapshots s ON s.id=h.snapshot
+ WHERE h.year=? AND (h.cutoff<? OR (h.cutoff=? AND h.final<=?))
+ ORDER BY h.cutoff,h.final`,
+    '$."' + id + '"',
+    s.year,
+    r.snap.cutoff,
+    r.snap.cutoff,
+    r.snap.final
+  )
+  const timeline = await many(
+    db,
+    `SELECT r.at,r.emoji,r.action,sh.ordinal AS shot FROM reaction_events r JOIN shots sh ON sh.upload=r.upload
+ WHERE sh.entry=? AND sh.approved=1 ORDER BY r.at,sh.ordinal,r.ordinal`,
+    id
+  )
+  return {
+    entry,
+    opponents,
+    history,
+    timeline,
+    reactions: r.cat.rows
+      .filter((x) => x.id === id)
+      .map((x) => x.reactions)
+      .filter(Boolean),
+    votes: related.reverse().map((v) => publicVote(v, r)),
+  }
+}
+export async function signals(db: D1Database, y: number, r: Results) {
+  const peers = await many<{ voter: string; peers: number }>(
+    db,
+    'SELECT a.voter,count(DISTINCT b.voter) peers FROM signals a JOIN signals b ON a.net=b.net AND a.year=b.year AND a.voter<>b.voter WHERE a.year=? AND a.expires>? AND b.expires>? GROUP BY a.voter',
+    y,
+    Date.now(),
+    Date.now()
+  )
+  return [...new Set(r.votes.map((v) => v.voter))].map((id) => {
+    const influence = sensitivity(Object.keys(r.cat.cards), r.votes, r.scores, id)
+    const notes = flags(r.votes, id)
+    if (influence.maxPoints >= 120) notes.push('Large rating change when removed')
+    return {
+      id,
+      alias: r.aliases.get(id),
+      notes,
+      peers: peers.find((p) => p.voter === id)?.peers || 0,
+      influence,
+    }
+  })
+}
+const cell = (x: unknown) => {
+  const s = String(x ?? '')
+  return '"' + (/^[\s]*[=+@-]/.test(s) ? "'" : '') + s.replaceAll('"', '""') + '"'
+}
+export function toCSV(rows: Record<string, unknown>[]) {
+  const heads = Object.keys(rows[0] || {})
+  return [heads, ...rows.map((r) => heads.map((k) => r[k]))]
+    .map((row) => row.map(cell).join(','))
+    .join('\r\n')
+}
+export async function exportData(db: D1Database, s: Season, r: Results, format: string) {
+  const shots = await many<{
+    entry: string
+    id: string
+    source_id: number
+    owner: string
+    uploaded: string
+    box: string
+    ordinal: number
+  }>(
+    db,
+    'SELECT s.entry,s.id,u.source_id,u.owner,u.uploaded,s.box,s.ordinal FROM shots s JOIN uploads u ON u.id=s.upload WHERE u.year=? AND s.approved=1 ORDER BY s.ordinal',
+    s.year
+  )
+  const sequence = r.scores.flatMap((score, i) =>
+    shots
+      .filter((x) => x.entry === score.id)
+      .map((x) => ({
+        position: i + 1,
+        rank: score.rank || 'unranked',
+        plate: r.cat.cards[score.id].label,
+        region: r.cat.cards[score.id].region,
+        score: score.score,
+        uncertainty: score.sd,
+        votes: score.games,
+        distinct: score.voters,
+        source: x.source_id,
+        shot: x.id,
+        alternate: x.ordinal,
+        uploaded: x.uploaded,
+        uploader: x.owner,
+        box: x.box,
+      }))
+  )
+  if (format === 'csv')
+    return new Response(toCSV(sequence), {
+      headers: {
+        'Content-Type': 'text/csv; charset=utf-8',
+        'Content-Disposition': 'attachment; filename="plates-' + s.year + '.csv"',
+      },
+    })
+  const [events, history, audit, uploads, reactions, receipts] = await db.batch<Record<string, unknown>>([
+    sql(db, 'SELECT * FROM events WHERE year=? ORDER BY id', s.year),
+    sql(
+      db,
+      'SELECT id,cutoff,previous,version,created,final FROM snapshots WHERE year=? ORDER BY cutoff,final',
+      s.year
+    ),
+    sql(db, 'SELECT * FROM audit WHERE year=?', s.year),
+    sql(db, 'SELECT * FROM uploads WHERE year=?', s.year),
+    sql(
+      db,
+      'SELECT r.* FROM reaction_events r JOIN uploads u ON r.upload=u.id WHERE u.year=? ORDER BY r.at',
+      s.year
+    ),
+    sql(
+      db,
+      'SELECT r.* FROM rating_receipts r JOIN events e ON e.id=r.event WHERE e.year=? AND e.id<=? ORDER BY r.event',
+      s.year,
+      r.snap.cutoff
+    ),
+  ])
+  return new Response(
+    JSON.stringify({
+      season: s.year,
+      closes: s.closes,
+      sequence,
+      snapshot: r.snap,
+      summary: summary(r.scores, r.votes.length),
+      events: events.results.filter(
+        (e) => Number(e.id) <= r.snap.cutoff || e.kind === 'assign' || e.kind === 'skip'
+      ),
+      history: history.results,
+      audit: audit.results,
+      uploads: uploads.results,
+      reactions: reactions.results,
+      receipts: receipts.results,
+    }),
+    {
+      headers: {
+        'Content-Type': 'application/json',
+        'Content-Disposition': 'attachment; filename="plates-' + s.year + '.json"',
+      },
+    }
+  )
+}

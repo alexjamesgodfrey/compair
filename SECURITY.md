@@ -1,0 +1,19 @@
+# Reporting a security issue
+
+Use GitHub’s **Security → Report a vulnerability** on the repository. Give the affected revision, the expected behavior and a minimal reproduction using the synthetic contest. Omit real user information, credentials and screenshots of private contests.
+
+## Data boundaries
+
+Clerk verifies the mobile number for hosted contests. D1 stores an HMAC of the canonical number, an opaque member ID and the organizer-assigned display name. Anyone holding the phone key could check candidate numbers. Keep that key and its version history outside D1. An SMS challenge proves possession of a number at that time. It cannot establish a unique person.
+
+The app controls contest access independently of Clerk sign-up. The preflight endpoint limits requests by phone hash and by a daily keyed network signal. Clerk controls SMS delivery and its own anti-abuse protections. Requests made directly to the identity provider do not pass through the application budget. Monitor provider usage and supported destinations.
+
+Votes become visible by display name after the configured threshold. Network signals expire after 24 hours. The ledger and audit history persist. The administrator reviews suspicious patterns and can issue auditable corrections. Shared networks alone never exclude a member.
+
+Only public artwork belongs on the landing page. Any optional deployment-specific background can be fetched by anyone before login. Use a separately approved flattened asset. The demo and staging use only the fictional image. Individual crops, contexts, sender records, backups and exports are never static public assets.
+
+## Release safety
+
+Keep account settings, API tokens, export files, backups and Alchemy state in restricted locations. Use separate environment credentials. Settings and IDs in the deployment preset are public. A Clerk publishable key can be used by a browser. A Clerk secret key must stay on the server.
+
+Revoke a suspected credential immediately. Keep an offline recovery copy of key material under independent access control. Coordinate identity key rotation with a versioned mapping migration. Replacing the key without migrating identities would create duplicate voters. Do not paste sensitive values into public issues or workflow logs.

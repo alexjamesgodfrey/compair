@@ -1,0 +1,14 @@
+{
+  "public/apple-touch-icon.png": "e9249b5750585bcc1067dae88ea67de71e53ba342ad2f8b55e7865fb97cbdb16",
+  "public/favicon.ico": "51528e1738b1f03d65fc3d55506eb8351b0644af4b68651b8490ab49d871ddc8",
+  "public/icon-16.png": "fa03d0d5625b5e68ece27986dded5964c7ba1078a3d88573d76fd9d7ebab6ec2",
+  "public/icon-192.png": "a45c8c090b316821af61b8239998514f963e70341998123d72cf2e283978c4e9",
+  "public/icon-32.png": "9e7bfd2cc95c453b4c57cd9a43a274c3920ab3b579db4a9a9f64cd37c89568d6",
+  "public/icon-48.png": "d6c487e34a7d7bcca5fc03f623aa9036f5bf16273875e88e5cb333a3b12f22a5",
+  "public/icon-512.png": "d7e3ebbef11b8beddb57046aa4f739afb989ad4c8e41990996ac0c4db4759256",
+  "public/icon.svg": "79f84ec213dbb2dcd2e175e4324c80556cf6b952c158efe0aad1c14852e9d24b",
+  "public/plate.webp": "3c5c6afa2e1e3fc27a47fde7e811a41a2684fa2d57b68c2f8572781ae34c1e44",
+  "public/social.png": "7f2fb528bd9193233ff38140900d2cada5727fb14ebc3354fcaaca7359cc8acd",
+  "public/wordmark.svg": "a72727fe14dd8a2cd8345051985e7523746304ea635c4afba30a545d16d33219",
+  "web/plate-rows.webp": "77bc89bcfa84621e8c6db04ff1abef3d022ccb872d941a67c8994c10ee6677bf"
+}

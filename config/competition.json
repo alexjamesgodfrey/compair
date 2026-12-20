@@ -1,0 +1,32 @@
+{
+  "title": "Plates",
+  "year": 2026,
+  "opens": "2026-01-01T00:00:00.000Z",
+  "closes": "2026-12-26T02:00:00.000Z",
+  "timeZone": "America/New_York",
+  "headline": "license plate elo",
+  "ballotHeadline": "license plate elo",
+  "subtitle": "vote {unlock}x to see rankings. continue voting for more accurate rankings.",
+  "privateLabel": "group chat members only",
+  "art": {
+    "label": "PLATES",
+    "top": "Best of the Year",
+    "bottom": "INAUGURAL COMPETITION",
+    "ink": "#132f50",
+    "accent": "#c3321e"
+  },
+  "unlock": 10,
+  "ranking": {
+    "base": 1500,
+    "scale": 400,
+    "priorSD": 1,
+    "tolerance": 1e-8,
+    "tiePoints": 0.5,
+    "provisionalGames": 4,
+    "provisionalVoters": 3,
+    "exploreEvery": 5,
+    "boundaryWeight": 0.7,
+    "finalBoundaryWeight": 2.5,
+    "finalHours": 24
+  }
+}

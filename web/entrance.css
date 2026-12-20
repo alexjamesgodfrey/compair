@@ -1,0 +1,204 @@
+#root:has(.plateBackdrop) :is(.entrance, .eyebrow, .offline, footer, button, input) {
+  text-transform: lowercase;
+}
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  flex-shrink: 0;
+}
+.brandIcon {
+  position: relative;
+  flex: none;
+  width: 38px;
+  border-radius: 50%;
+  overflow: hidden;
+}
+.brandIcon img,
+.plateFace img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.wordmark {
+  width: 92px;
+  height: auto;
+  flex: none;
+}
+.plateFace {
+  pointer-events: none;
+}
+.plateFace img {
+  user-select: none;
+  -webkit-user-drag: none;
+}
+.plateFace::after,
+.brandIcon::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: 4.6% / 9.2%;
+  background: linear-gradient(
+      112deg,
+      transparent 34%,
+      #ffffff28 40%,
+      #ffffffa8 47%,
+      #ffffff24 51%,
+      transparent 56%,
+      #ffffff40 59%,
+      transparent 63%
+    )
+    115% 0 / 240% 100% no-repeat;
+}
+.brandIcon::after {
+  border-radius: inherit;
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .brandIcon {
+    transition: transform 0.55s cubic-bezier(0.2, 0.8, 0.24, 1);
+  }
+  .heroArt:hover .plateFace {
+    transform: translateY(-5px) rotateX(var(--pitch, 3deg)) rotateY(var(--yaw, -4deg)) rotateZ(-1.5deg)
+      scale(1.025);
+    transition-duration: 0.28s;
+  }
+  .brand:hover .brandIcon {
+    transform: rotate(-12deg) scale(1.06);
+  }
+  .heroArt:hover .plateFace::after,
+  .brand:hover .brandIcon::after {
+    animation: enamelGlint 0.95s cubic-bezier(0.24, 0.65, 0.35, 1) both;
+  }
+}
+/* The reflection moves with the glass, without restyling the login form. */
+.plateFace::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 4.6% / 9.2%;
+  background: linear-gradient(110deg, transparent 35%, #fff3 41%, #fffc 48%, #fff1 54%, transparent 60%) 50%
+    0 / 235% 100% no-repeat;
+  opacity: 0;
+}
+.enableTilt {
+  position: absolute;
+  inset: 0 0 -20px;
+  width: 100%;
+  background: none;
+  border: 0;
+  padding: 0;
+  touch-action: manipulation;
+}
+.enableTilt span {
+  position: absolute;
+  bottom: 0;
+  right: 3%;
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 500;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .plateFace {
+    transition: transform 0.48s cubic-bezier(0.2, 0.8, 0.24, 1);
+  }
+  .plateFace::before {
+    transition:
+      background-position 0.2s ease-out,
+      opacity 0.25s ease-out;
+  }
+  .heroArt:is([data-sensor], [data-touch]) .plateFace {
+    transform: rotateX(var(--pitch)) rotateY(var(--yaw)) rotateZ(calc(-6deg + var(--yaw) * 0.42));
+    transition-duration: 0.22s;
+  }
+  .heroArt:is([data-sensor], [data-touch], :hover) .plateFace::before {
+    background-position: var(--gloss, 50%) 0;
+    opacity: var(--shine, 0);
+  }
+}
+@keyframes enamelGlint {
+  from {
+    background-position: 115% 0;
+  }
+  to {
+    background-position: -15% 0;
+  }
+}
+
+/* Two copies of one sparse tile move on alternating rows. The soft clear area
+   around the form leaves the foreground readable at every point of the loop. */
+#root:has(.plateBackdrop) {
+  position: relative;
+}
+.plateBackdrop {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  --pitch-x: clamp(148px, 15vw, 236px);
+  --repeat: calc(5 * var(--pitch-x));
+  opacity: 0.44;
+  mask-image:
+    radial-gradient(ellipse 43% 58% at 74% 48%, transparent 28%, #0002 53%, #000 100%),
+    linear-gradient(to bottom, #0003, #000 20%, #000 80%, #0003);
+  mask-composite: intersect;
+}
+.plateTracks {
+  position: absolute;
+  inset: calc(-13vw - 4vh) calc(-13vh - 4vw);
+  transform: rotate(-13deg);
+}
+.plateTracks::before,
+.plateTracks::after {
+  content: '';
+  position: absolute;
+  inset: 0 calc(-1 * var(--repeat)) 0 0;
+  background: url('@plate-rows.webp') repeat 0 0 / var(--repeat) auto;
+  animation: plateStream 96s linear infinite;
+}
+.plateTracks::after {
+  background-position: calc(2.5 * var(--pitch-x)) calc(18 / 11 * var(--pitch-x));
+  animation-direction: reverse;
+}
+@keyframes plateStream {
+  to {
+    transform: translate3d(calc(-1 * var(--repeat)), 0, 0);
+  }
+}
+@media (max-width: 760px) {
+  .brand {
+    gap: 6px;
+  }
+  .brandIcon {
+    width: 32px;
+  }
+  .wordmark {
+    width: 77px;
+  }
+  .plateBackdrop {
+    opacity: 0.42;
+    mask-image: linear-gradient(to bottom, #0003, #000 20%, #000 31%, #0001 44%, #0001 81%, #0006);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .plateTracks::before,
+  .plateTracks::after {
+    animation: none;
+  }
+}
+@media (max-height: 700px) and (max-width: 600px) {
+  .entrance .heroArt {
+    width: min(72vw, 42svh, 279px);
+  }
+  .entrance:not(.demoLogin) {
+    padding-block: 14px 10px;
+  }
+  #root:has(.entrance) footer {
+    padding-block: 8px calc(8px + env(safe-area-inset-bottom));
+  }
+  .login form {
+    gap: 12px;
+  }
+}

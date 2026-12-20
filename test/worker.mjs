@@ -1,0 +1,218 @@
+// Run the real Worker under workerd with Miniflare D1 and R2, replacing only the identity verifier.
+import { Miniflare, convertV4MiniflareOptions } from 'miniflare'
+import { build } from 'esbuild'
+import { DatabaseSync } from 'node:sqlite'
+import { restoreArchive } from '../scripts/restore.ts'
+import { readFileSync, readdirSync } from 'node:fs'
+import { randomUUID, createHmac } from 'node:crypto'
+import assert from 'node:assert/strict'
+const { outputFiles } = await build({
+  stdin: {
+    contents: `
+ import handler,{serve} from './src/index.ts'
+ export default {
+  async fetch(req,env,ctx){
+   if(req.url.endsWith('/run-schedule')){await handler.scheduled({cron:'15 3 * * *'},env);return new Response('ok')}
+   if(!req.headers.has('x-synthetic'))return handler.fetch(req,env,ctx)
+   return serve(req,env,ctx,async()=>({phone:req.headers.get('x-synthetic'),sub:'user_'+req.headers.get('x-synthetic').slice(-4)}))
+  }
+ }`,
+    resolveDir: process.cwd(),
+  },
+  bundle: true,
+  write: false,
+  platform: 'browser',
+  target: 'es2022',
+  format: 'esm',
+})
+const origin = 'https://worker.test'
+const mf = new Miniflare(
+  convertV4MiniflareOptions({
+    workers: [
+      {
+        name: 'test-worker',
+        script: outputFiles[0].text,
+        modules: true,
+        compatibilityDate: '2026-12-10',
+        d1Databases: ['DB'],
+        r2Buckets: ['MEDIA'],
+        bindings: {
+          ORIGIN: origin,
+          PHONE_KEY: 'mock-telephone',
+          NETWORK_KEY: 'mock-network',
+          ARCHIVE_KEY: 'mock-backup',
+          CLERK_URL: 'https://auth.worker.test',
+        },
+      },
+    ],
+  })
+)
+try {
+  const db = await mf.getD1Database('DB'),
+    bucket = await mf.getR2Bucket('MEDIA')
+  for (const f of readdirSync('migrations').sort()) {
+    let q = ''
+    for (const line of readFileSync('migrations/' + f, 'utf8').split('\n')) {
+      if (!line.trim() || line.trim().startsWith('--')) continue
+      q += line + '\n'
+      if (!q.trim().endsWith(';')) continue
+      if (/^CREATE TRIGGER/.test(q) && line !== 'END;' && !/^CREATE TRIGGER.* END;$/.test(line)) continue
+      try {
+        await db.prepare(q).run()
+      } catch (e) {
+        console.log('Migration', f, q.slice(0, 90))
+        throw e
+      }
+      q = ''
+    }
+    assert.equal(q, '')
+  }
+  await db
+    .prepare(
+      'UPDATE seasons SET opens=(unixepoch()-86400)*1000,closes=(unixepoch()+604800)*1000 WHERE active=1'
+    )
+    .run()
+  const users = Array.from({ length: 9 }, (_, i) => ({ id: randomUUID(), phone: '+1202555010' + i }))
+  const ids = Array.from({ length: 195 }, () => randomUUID())
+  const q = (s, ...p) => db.prepare(s).bind(...p)
+  let seed = []
+  users.forEach(({ phone, id }, i) => {
+    const hash = createHmac('sha256', 'mock-telephone')
+      .update('phone:v1:' + phone)
+      .digest('hex')
+    seed.push(
+      q(
+        'INSERT INTO people(id,alias,role,invited,consent) VALUES(?,?,?,1,1)',
+        id,
+        'Synthetic ' + i,
+        i ? 'member' : 'admin'
+      ),
+      q('INSERT INTO identities(hash,person) VALUES(?,?)', hash, id)
+    )
+  })
+  ids.forEach((id, i) => {
+    seed.push(
+      q('INSERT INTO entries VALUES(?,2026,?,?,1)', id, 'Test ' + i, 'CA'),
+      q(
+        "INSERT INTO uploads VALUES(?,2026,?,?,'2026-01-01','','reviewed')",
+        id,
+        users[i % users.length].id,
+        i
+      ),
+      q("INSERT INTO shots VALUES(?,?,?,'[0,0,1,1]',0,1)", id, id, id)
+    )
+  })
+  seed.push(q("INSERT INTO reaction_events VALUES(?,0,123,'add','👍')", ids[0]))
+  while (seed.length) await db.batch(seed.splice(0, 60))
+  async function call(path, i = 0, body, expected = 200) {
+    const res = await mf.dispatchFetch(origin + '/api/' + path, {
+      method: body ? 'POST' : 'GET',
+      headers: {
+        origin,
+        'content-type': 'application/json',
+        ...(i === null ? {} : { 'x-synthetic': users[i].phone }),
+      },
+      body: body ? JSON.stringify(body) : undefined,
+    })
+    const text = await res.text()
+    assert.equal(res.status, expected, path + ' ' + text.slice(0, 80))
+    assert.equal(res.headers.get('Cache-Control'), 'private, no-store')
+    return res.headers.get('content-type')?.includes('application/json') ? JSON.parse(text) : text
+  }
+  const cron = async () => assert.equal(await (await mf.dispatchFetch(origin + '/run-schedule')).text(), 'ok')
+  await call('me', null, null, 401)
+  assert.equal((await call('info', null)).open, false)
+  await cron()
+  assert.equal(await db.prepare('SELECT count(*) n FROM snapshots').first('n'), 1)
+  await call('board', 0, null, 403)
+  const first = await Promise.all([0, 0, 1, 2, 3, 4].map((i) => call('ballot', i, {})))
+  assert.deepEqual(first[0], first[1])
+  const pairs = first.map((x) =>
+    x.entries
+      .map((e) => e.id)
+      .sort()
+      .join('|')
+  )
+  assert.equal(new Set(pairs).size, 5)
+  for (const e of first[0].entries) {
+    await bucket.put('v1/' + e.id + '.webp', 'known')
+    assert.equal(await call('photo/' + e.id + '/crop'), 'known')
+    await call('photo/' + e.id + '/crop', 8, null, 404)
+  }
+  const choose = (b, i) => ({ kind: 'choice', aid: b.id, winner: b.entries[i % 2].id, idem: randomUUID() })
+  const data = choose(first[0], 0)
+  const copies = await Promise.all([call('vote', 0, data), call('vote', 0, data)])
+  assert.equal(copies[0].id, copies[1].id)
+  await Promise.all([1, 2, 3, 4].map((i) => call('vote', i, choose(first[i + 1], i))))
+  for (let i = 0; i < 9; i++) await call('vote', 0, choose(await call('ballot', 0, {}), i))
+  const before = await call('board')
+  assert.equal(before.total, 14)
+  assert.equal(before.scores.length, 195)
+  const detail = await call('detail?id=' + ids[0])
+  assert(detail.history.every((x) => Number.isFinite(x.score)))
+  assert.equal(detail.timeline[0].emoji, '👍')
+  assert.equal((await call('activity')).events.length, 14)
+  const group = { people: users.slice(1, 3).map((x) => x.id), restore: false }
+  const preview = await call('admin/preview', 0, group)
+  const correction = { ...group, reason: 'Check atomic writes', expected: preview.expected }
+  await call('admin/apply', 0, correction)
+  await call('admin/apply', 0, correction, 409)
+  assert.equal((await call('board')).total, 12)
+  group.restore = true
+  const restore = await call('admin/preview', 0, group)
+  await call('admin/apply', 0, { ...group, reason: 'Reviewed fixture data', expected: restore.expected })
+  const after = await call('board')
+  assert.deepEqual(
+    after.scores.map((x) => x.score),
+    before.scores.map((x) => x.score)
+  )
+  const b = await call('ballot', 0, {})
+  await db.prepare('UPDATE seasons SET closes=unixepoch()*1000-1').run()
+  await call('vote', 0, choose(b, 0), 409)
+  await call('ballot', 1, {}, 409)
+  await cron()
+  const final = await call('board')
+  assert.equal(final.final, true)
+  assert.equal(final.revision, 1)
+  await cron()
+  assert.equal((await call('board')).revision, 1)
+  const exported = await call('admin/export', 0, { format: 'json' })
+  assert.equal(exported.sequence.length, 195)
+  assert(exported.events.filter((x) => x.kind === 'assign').every((x) => typeof x.fit_through === 'number'))
+  const archives = await bucket.list({ prefix: 'backup/v2/' })
+  const manifests = archives.objects.filter((x) => x.key.endsWith('/manifest.enc'))
+  assert.equal(manifests.length, 3)
+  const recoveredCounts = []
+  for (const manifest of manifests) {
+    const id = manifest.key.split('/')[2],
+      prefix = 'backup/v2/' + id + '/'
+    const parts = new Map()
+    for (const obj of archives.objects.filter((x) => x.key.startsWith(prefix))) {
+      const item = await bucket.get(obj.key)
+      parts.set(obj.key.slice(prefix.length), new Uint8Array(await item.arrayBuffer()))
+    }
+    const restored = new DatabaseSync(':memory:')
+    const result = restoreArchive(restored, id, (file) => parts.get(file), 'mock-backup')
+    assert.equal(result.checked, 1)
+    assert.equal(result.counts.entries, 195)
+    assert.equal(result.counts.rating_history, result.counts.snapshots)
+    recoveredCounts.push(result.counts.rating_receipts)
+    assert.equal(
+      result.counts.rating_receipts,
+      restored.prepare("SELECT count(*) n FROM events WHERE kind='choice'").get().n
+    )
+    assert.equal(restored.prepare('SELECT count(*) n FROM holds').get().n, 0)
+    assert.throws(() => restored.exec('DELETE FROM snapshots'), /immutable/)
+    if (result.counts.events) assert.throws(() => restored.exec('DELETE FROM events'), /immutable/)
+    restored.close()
+  }
+  assert.deepEqual(
+    recoveredCounts.sort((a, b) => a - b),
+    [0, exported.receipts.length, exported.receipts.length]
+  )
+  console.log(
+    'PASS workerd • D1 migrations, triggers, concurrent reservations, compensation, versioning, own-photo rules, 195-entry replay, cutoff, scheduled backup and private R2'
+  )
+} finally {
+  await mf.dispose()
+}

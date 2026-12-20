@@ -1,0 +1,11 @@
+[extend]
+useDefault = true
+
+[[rules]]
+id = "generic-api-key"
+[[rules.allowlists]]
+description = "Clerk browser publishable key for the configured host"
+condition = "AND"
+paths = ['''(^|/)infra/deployment\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"publishableKey":\s*"pk_live_[A-Za-z0-9_-]+",?\s*$''']

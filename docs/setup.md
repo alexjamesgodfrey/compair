@@ -1,0 +1,57 @@
+# Hosting a season
+
+The local demo runs without accounts. This guide is for a new deployment. Use a different Cloudflare account and Clerk application from the published preset.
+
+## Configure the contest
+
+Edit [competition.json](../config/competition.json) before importing any votes. Set the year, UTC opening and closing instants, IANA display zone, headline, ballot prompt, private label, art text and colors. The subtitle can use `{unlock}` to insert the choice threshold. Choose rating settings before voting starts, record the revision and retain that configuration for replay.
+
+Run `npm run brand` with your own licensed icon. A fresh clone uses fictional background art. The demo honors the configured window while it is active. Outside that window it uses a rolling week so contributors can keep testing.
+
+## Provision isolated resources
+
+1. Create an empty D1 database and a private R2 bucket. Disable public R2 delivery and bucket domains. Use a dedicated Worker with previews and workers.dev disabled for production. Attach a custom HTTPS domain. Use a different account for staging when available.
+2. Create a phone-only Clerk instance with a verified custom domain. Configure immutable verified phones, short-lived session claims, sign-in protection, lockouts, cost controls and approved SMS countries. Check regional pricing and delivery before launch. The published preset describes the expected fields and signed claims.
+3. Copy [deployment.json](../infra/deployment.json) to an ignored location. Replace account, zone, service, domains, database, bucket, Clerk application, instance, public key and staging settings. Export `COMPAIR_DEPLOYMENT` as an absolute path to that file for all build and infrastructure commands. Forks can also replace the checked-in public preset.
+4. Install the two nonsecret origin bindings, the D1 and R2 bindings, and the four Worker secrets listed in the [deployment guide](deployment.md). Use separate high-entropy random secrets for phone identity, short-lived network signals and archive encryption. Back up each secret independently. Install the Clerk backend key as the fourth secret.
+5. Apply the numbered SQL migrations in order to the new, empty database. The first migration includes the example calendar. Run `npm run --silent season` to generate SQL for the configured year and review it. A populated season is left intact. On a fresh installation retire any unused example calendar before enabling access. Configure a cutoff job for the closing instant, plus five-minute recovery and daily encrypted backups. The write guard always checks the server clock.
+6. Adopt and verify resources with Alchemy. Inspect the [owner workflow](deployment.md) before release. An initial production resource must already exist. This protects populated deployments from a mistaken second creation.
+
+## Prepare private input
+
+Keep the working folder outside git. Obtain permission to use the submissions and display names. Correct orientation before measuring boxes. Inspect each full image, blur unrelated people, other plates, addresses and identifying details, and remove location and other metadata. Make separate opaque WebP crops and redacted context images. Hold anything uncertain back from the intake file.
+
+Use a local document like this. The number is fictional. Provide actual reviewed WebPs relative to the document.
+
+```json
+{
+  "members": [
+    {"key":"host","displayName":"Bluebird","phone":"+12025550100","admin":true},
+    {"key":"sender","invited":false}
+  ],
+  "uploads": [
+    {"source":1,"member":"sender","at":"2026-02-04T08:00:00Z"},
+    {"source":2,"member":"sender","at":"2026-03-01T11:00:00Z"}
+  ],
+  "entries": [
+    {"label":"SKY","region":"Demo","shots":[
+      {"source":1,"reviewed":true,"box":[0.3,0.5,0.25,0.1],"crop":"sky.webp","context":"sky-context.webp"}
+    ]},
+    {"label":"SUN","region":"Demo","shots":[
+      {"source":2,"reviewed":true,"box":[0.2,0.4,0.4,0.2],"crop":"sun.webp","context":"sun-context.webp"}
+    ]}
+  ]
+}
+```
+
+A box records x, y, width and height as fractions of the oriented image. Consolidate repeated sightings into the same entry and place the best shot first. The organizer supplies names. Unmatched contributors get fixed neutral labels. Leave a phone unknown until it can be verified and linked privately.
+
+```sh
+npm run seed -- --input private/intake.json --key-file private/phone.key --output private/ready
+```
+
+This command validates input and writes an insert-only SQL file plus a `v1` directory with random filenames. It makes no cloud changes. Inspect the output in an empty local database before importing. Transfer the reviewed objects under the same `v1/` keys to the private bucket. Apply the seed once to the matching empty contest before its first snapshot. Preserve the private manifest, source IDs, attribution and originals locally. The optional `reaction_events` table accepts upload ID, ordinal, timestamp in milliseconds, action and emoji. Omit reaction author identities.
+
+## Open only when ready
+
+Verify the organizer login with a consenting number. Members must agree to vote visibility. Enrollment starts private. **Admin → Open enrollment** allows new verified voters after permission for wider sharing is confirmed. Turning it off blocks new uninvited members while retaining existing memberships and their history. The switch does not retract already viewed photos. Never use live votes for testing.

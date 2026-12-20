@@ -1,0 +1,113 @@
+{
+  "accountId": "b5aee1c353221df69792dd8e28af2b1e",
+  "zoneId": "2b73733287cb8eef8ff7673560b326ee",
+  "domain": "plates.askachatbotbro.com",
+  "worker": "plates-2026",
+  "database": {
+    "name": "plates-season",
+    "id": "2ca3c131-6158-45b5-8e5c-a815f2f8d75b"
+  },
+  "bucket": "plates-private-2026",
+  "compatibilityDate": "2026-12-10",
+  "crons": [
+    "*/5 * * * *",
+    "0 2 * * *",
+    "15 3 * * *"
+  ],
+  "secretBindings": [
+    "PHONE_KEY",
+    "NETWORK_KEY",
+    "ARCHIVE_KEY",
+    "CLERK_SECRET_KEY"
+  ],
+  "clerk": {
+    "applicationId": "app_3NiDiTjPUArTRIezz2LFgrclVAD",
+    "instanceId": "ins_3NiDowh6Rg6TRrtpENOx1PrYHfR",
+    "domain": "clerk.plates.askachatbotbro.com",
+    "publishableKey": "pk_live_Y2xlcmsucGxhdGVzLmFza2FjaGF0Ym90YnJvLmNvbSQ",
+    "managedSmsCountries": [
+      "US",
+      "CA"
+    ],
+    "config": {
+      "auth_phone": {
+        "immutable": true,
+        "required_for_sign_up": true,
+        "second_factor_strategies": [],
+        "sign_in_strategies": [
+          "phone_code"
+        ],
+        "used_for_second_factor": false,
+        "used_for_sign_in": true,
+        "used_for_sign_up": true,
+        "verification_strategies": [
+          "phone_code"
+        ],
+        "verify_at_sign_up": true
+      },
+      "auth_email": {
+        "immutable": false,
+        "required_for_sign_up": false,
+        "sign_in_strategies": [],
+        "used_for_sign_in": false,
+        "used_for_sign_up": false,
+        "verification_strategies": [],
+        "verify_at_sign_up": false
+      },
+      "auth_password": {
+        "enabled": false,
+        "required": false
+      },
+      "auth_username": {
+        "used_for_sign_in": false,
+        "used_for_sign_up": false
+      },
+      "auth_attack_protection": {
+        "bot_protection": {
+          "captcha_enabled": false,
+          "captcha_widget_type": "smart"
+        },
+        "email_link_require_same_client": true,
+        "enumeration_protection": "bulk",
+        "pii_protection_enabled": true,
+        "user_lockout": {
+          "duration_in_minutes": 60,
+          "enabled": true,
+          "max_attempts": 10
+        }
+      },
+      "auth_access_control": {
+        "allowlist_blocklist_enforced_on_sign_in": false,
+        "allowlist_enabled": false,
+        "block_disposable_email_domains": false,
+        "block_email_subaddresses": false,
+        "blocklist_enabled": false,
+        "sign_up_mode": "public"
+      },
+      "session": {
+        "allowed_clock_skew": 5,
+        "claims": {
+          "phone_number": "{{user.primary_phone_number}}",
+          "phone_number_verified": "{{user.phone_number_verified}}"
+        },
+        "lifetime": 60
+      },
+      "session_settings": {
+        "inactivity_timeout": {
+          "duration_seconds": 0,
+          "enabled": false
+        },
+        "maximum_lifetime": {
+          "duration_seconds": 604800,
+          "enabled": true
+        },
+        "multi_session_enabled": false,
+        "native_maximum_lifetime": null
+      }
+    }
+  },
+  "staging": {
+    "worker": "compair-staging",
+    "subdomain": "alexjamesgodfrey"
+  }
+}
