@@ -26,6 +26,7 @@ import { Rankings, Activity, Detail } from './Results.tsx'
 import type { ActivityData, DetailData } from './Results.tsx'
 import { Admin } from './Admin.tsx'
 import { Records } from './Records.tsx'
+import { PlateUploads } from './PlateUploads.tsx'
 import './style.css'
 import './voting.css'
 import { MemberName, AvatarEditor } from './Avatar.tsx'
@@ -323,6 +324,7 @@ function Account({
         <ErrorLine message={error} />
         <Primary busy={busy || uploading} text={me.requiresConsent ? 'Start voting' : 'Save changes'} />
       </form>
+      {me.publisher && !me.requiresConsent && !me.closed && <PlateUploads me={me} changed={change} />}
       <details className="privacyNote">
         <summary>Privacy and fair play</summary>
         <PrivacyNote />

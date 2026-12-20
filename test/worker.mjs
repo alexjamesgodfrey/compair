@@ -4,7 +4,8 @@ import { build } from 'esbuild'
 import { DatabaseSync } from 'node:sqlite'
 import { restoreArchive } from '../scripts/restore.ts'
 import { readFileSync, readdirSync } from 'node:fs'
-import { randomUUID, createHmac } from 'node:crypto'
+import { randomUUID, createHmac, createHash, randomBytes } from 'node:crypto'
+import { preparePhoto } from '../scripts/plates.ts'
 import assert from 'node:assert/strict'
 const { outputFiles } = await build({
   stdin: {
@@ -13,7 +14,7 @@ const { outputFiles } = await build({
  import { Problem } from './src/core.ts'
  export default {
   async fetch(req,env,ctx){
-   if(req.url.endsWith('/run-schedule')){await handler.scheduled({cron:'15 3 * * *'},env);return new Response('ok')}
+   if(req.url.endsWith('/run-schedule')){await handler.scheduled({cron:'15 3 * * *',scheduledTime:Date.now()+86400000},env);return new Response('ok')}
    if(req.headers.has('x-cookie-mode'))return serve(req,env,ctx,async(_,r)=>{
      if(r.headers.get('authorization')!=='Bearer allowed.test.session')throw new Problem(401,'Sign in required.')
      return {phone:'+12025550100',sub:'user_0100'}
@@ -256,6 +257,50 @@ try {
   await call('vote', 0, { kind: 'draw', aid: back.id, idem: randomUUID() })
   const b = await call('ballot', 0, {})
   assert.deepEqual(b.entries, held.entries)
+  // Use the real credential boundary and R2 binding for the upload path.
+  await q('INSERT INTO original_members VALUES(2026,?)', users[1].id).run()
+  await q(
+    `INSERT INTO plate_publishers(year,person,account,identity_hash)
+    SELECT 2026,c.person,c.sub,i.hash FROM clerk_accounts c JOIN identities i USING(person) WHERE c.person=?`,
+    users[1].id
+  ).run()
+  const device = randomBytes(32).toString('hex')
+  const code = 'PAIR-' + createHash('sha256').update(device).digest('hex')
+  await call('publisher/connect', 1, { code })
+  const review = await preparePhoto({
+    photo: 'public/plate.webp',
+    box: [0.18, 0.28, 0.64, 0.4],
+    label: 'ROADSTER',
+    region: 'CA',
+  })
+  const upload = () =>
+    mf.dispatchFetch(origin + '/api/uploader/add?year=2026', {
+      method: 'POST',
+      headers: {
+        Origin: origin,
+        Authorization: 'CompairUpload ' + device,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(review),
+    })
+  const added = await (await upload()).json()
+  assert.equal(added.added, true, added.error)
+  assert.equal((await (await upload()).json()).added, false)
+  assert.equal((await call('board')).scores.length, 196)
+  for (const [suffix, field] of [
+    ['v1/', 'redacted'],
+    ['v2/', 'scene'],
+  ]) {
+    const image = await bucket.get(suffix + added.shot + '-context.webp')
+    assert.equal(Buffer.from(await image.arrayBuffer()).toString('base64'), review[field])
+  }
+  const originalPhoto = await mf.dispatchFetch(origin + '/api/photo/' + added.shot + '/context', {
+    headers: { 'x-synthetic': users[0].phone },
+  })
+  assert.equal(Buffer.from(await originalPhoto.arrayBuffer()).toString('base64'), review.scene)
+  await call('publisher/disconnect', 1, {})
+  assert.equal((await upload()).status, 403)
+  await call('admin/settings', 1, {}, 403)
   await db.prepare('UPDATE seasons SET closes=unixepoch()*1000-1').run()
   await call('vote', 0, choose(b, 0), 409)
   await call('ballot', 1, {}, 409)
@@ -266,10 +311,9 @@ try {
   await cron()
   assert.equal((await call('board')).revision, 1)
   const exported = await call('admin/export', 0, { format: 'json' })
-  assert.equal(exported.sequence.length, 195)
+  assert.equal(exported.sequence.length, 196)
   assert(exported.events.filter((x) => x.kind === 'assign').every((x) => typeof x.fit_through === 'number'))
   // Grant a regular participant access in a closed season, then revoke it.
-  await q('INSERT INTO original_members VALUES(2026,?)', users[1].id).run()
   await q(
     `INSERT INTO record_readers(year,person,account,identity_hash)
      SELECT 2026,c.person,c.sub,i.hash FROM clerk_accounts c JOIN identities i USING(person) WHERE c.person=?`,
@@ -295,7 +339,8 @@ try {
     const restored = new DatabaseSync(':memory:')
     const result = restoreArchive(restored, id, (file) => parts.get(file), 'mock-backup')
     assert.equal(result.checked, 1)
-    assert.equal(result.counts.entries, 195)
+    assert.equal(result.counts.entries, result.counts.rating_receipts ? 196 : 195)
+    assert.equal(restored.prepare('SELECT count(*) n FROM plate_publishers').get().n, 0)
     assert.equal(result.counts.rating_history, result.counts.snapshots)
     recoveredCounts.push(result.counts.rating_receipts)
     assert.equal(
@@ -312,8 +357,12 @@ try {
     recoveredCounts.sort((a, b) => a - b),
     [0, exported.receipts.length, exported.receipts.length]
   )
+  await cron()
+  const remaining = (await bucket.list({ prefix: 'backup/v2/' })).objects
+  assert.equal(remaining.filter((x) => x.key.endsWith('/manifest.enc')).length, 3)
+  assert(await bucket.get('v2/' + added.shot + '.webp'))
   console.log(
-    'PASS workerd • D1 migrations, triggers, concurrent reservations, compensation, versioning, own-photo voting, 195-entry replay, cutoff, scheduled backup and private R2'
+    'PASS workerd • D1 migrations, triggers, concurrent reservations, compensation, versioning, own-photo voting, 195-entry replay, add-only upload, cutoff, scheduled rotation and private R2'
   )
 } finally {
   await mf.dispose()

@@ -16,6 +16,7 @@ export type Profile = {
   credits: boolean
   admin: boolean
   reader: boolean
+  publisher?: { expires: number | null }
   consent: boolean
   requiresConsent: boolean
   count: number

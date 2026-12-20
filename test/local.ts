@@ -37,6 +37,13 @@ db.prepare(
   `INSERT INTO record_readers(year,person,account,identity_hash)
   SELECT 2026,c.person,c.sub,i.hash FROM clerk_accounts c JOIN identities i USING(person) WHERE c.person=?`
 ).run(ids[3])
+for (const index of [15, 16]) {
+  await send('me', index)
+  db.prepare(
+    `INSERT INTO plate_publishers(year,person,account,identity_hash)
+    SELECT 2026,c.person,c.sub,i.hash FROM clerk_accounts c JOIN identities i USING(person) WHERE c.person=?`
+  ).run(ids[index])
+}
 env.ORIGIN = 'http://localhost:4187'
 const base = resolve('.cache/integration')
 createServer(async (req, res) => {

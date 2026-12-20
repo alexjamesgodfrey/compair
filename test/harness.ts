@@ -1,6 +1,6 @@
 import { DatabaseSync } from 'node:sqlite'
 import { readFileSync, readdirSync } from 'node:fs'
-import { createHmac, randomUUID } from 'node:crypto'
+import { createHash, createHmac, randomUUID } from 'node:crypto'
 import { serve } from '../src/index.ts'
 import type { Env } from '../src/types.ts'
 export const syntheticId = (i: number) => '00000000-0000-4000-8000-' + String(i + 1).padStart(12, '0')
@@ -21,6 +21,9 @@ export function setup(demo?: SyntheticContest, n = 24, through?: string) {
     Date.now() + 604800000
   )
   const blobs = new Map<string, Uint8Array>()
+  const times = new Map<string, Date>()
+  let timestamp = Date.now()
+  const etag = (key: string) => createHash('sha256').update(blobs.get(key)!).digest('hex')
   class Statement {
     query: string
     params: any[] = []
@@ -65,13 +68,35 @@ export function setup(demo?: SyntheticContest, n = 24, through?: string) {
     DB: adapter,
     MEDIA: {
       async get(key: string) {
-        if (blobs.has(key)) return { body: blobs.get(key) }
+        if (blobs.has(key)) {
+          const data = blobs.get(key)!
+          return { body: data, size: data.length, arrayBuffer: async () => new Uint8Array(data).buffer }
+        }
         const match = key.match(/^v[12]\/([0-9a-f-]{36})(-context)?[.]webp$/)
         if (demo && match) return { body: demo.media(match[1], match[2] ? 'context' : 'crop') }
         return key.includes('absent') ? null : { body: new Uint8Array([1, 2, 3]) }
       },
-      async put(key: string, file: Uint8Array) {
+      async put(key: string, file: Uint8Array, options?: R2PutOptions) {
+        if ((options?.onlyIf as R2Conditional)?.etagDoesNotMatch === '*' && blobs.has(key)) return null
         blobs.set(key, file)
+        times.set(key, new Date(++timestamp))
+        return { key, size: file.length, uploaded: times.get(key), etag: etag(key) }
+      },
+      async list({ prefix = '', cursor = '', limit = 1000 } = {}) {
+        const keys = [...blobs.keys()].filter((k) => k.startsWith(prefix) && k > cursor).sort()
+        const objects = keys.slice(0, limit).map((key) => ({
+          key,
+          uploaded: times.get(key) || new Date(),
+          size: blobs.get(key)!.length,
+          etag: etag(key),
+        }))
+        return { objects, truncated: keys.length > limit, cursor: objects.at(-1)?.key }
+      },
+      async delete(keys: string | string[]) {
+        for (const key of [keys].flat()) {
+          blobs.delete(key)
+          times.delete(key)
+        }
       },
     },
     ORIGIN: 'http://127.0.0.1:4187',

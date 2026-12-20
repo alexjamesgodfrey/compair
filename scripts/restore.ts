@@ -3,7 +3,7 @@ import { DatabaseSync } from 'node:sqlite'
 import type { SQLInputValue } from 'node:sqlite'
 import { createDecipheriv, createHash } from 'node:crypto'
 import { gunzipSync } from 'node:zlib'
-import { openSync, closeSync, readFileSync, unlinkSync, readdirSync, lstatSync } from 'node:fs'
+import { openSync, closeSync, readFileSync, writeFileSync, unlinkSync, readdirSync, lstatSync } from 'node:fs'
 import { resolve, join, basename } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
@@ -19,7 +19,8 @@ export function restoreArchive(
   db: DatabaseSync,
   id: string,
   read: (name: string) => Uint8Array,
-  secret: string
+  secret: string,
+  reviewAccess?: (grants: RecordRow[]) => void
 ) {
   assert.match(id, /^\d{4}-\d{2}-\d{2}-[a-f0-9-]{36}$/)
   assert(secret, 'An archive key is required.')
@@ -166,6 +167,23 @@ export function restoreArchive(
         checked++
       }
     }
+    if (reviewAccess) {
+      const grants = index.accessReview ?? []
+      assert(Array.isArray(grants))
+      for (const g of grants) {
+        assert.deepEqual(Object.keys(g).sort(), [
+          'account',
+          'granted',
+          'identity_hash',
+          'permission',
+          'person',
+          'revoked',
+          'year',
+        ])
+        assert(['records', 'publish'].includes(g.permission))
+      }
+      reviewAccess(grants)
+    }
     db.exec('COMMIT')
     return { counts: index.counts, checked, stale }
   } catch (e) {
@@ -174,7 +192,7 @@ export function restoreArchive(
   }
 }
 
-export function restoreDirectory(directory: string, destination: string, key: string) {
+export function restoreDirectory(directory: string, destination: string, key: string, accessReview?: string) {
   const root = resolve(directory),
     output = resolve(destination)
   const fd = openSync(output, 'wx', 0o600)
@@ -190,7 +208,11 @@ export function restoreDirectory(directory: string, destination: string, key: st
         assert(lstatSync(path).isFile())
         return readFileSync(path)
       },
-      key
+      key,
+      accessReview
+        ? (grants) =>
+            writeFileSync(accessReview, JSON.stringify(grants, null, 2) + '\n', { mode: 0o600, flag: 'wx' })
+        : undefined
     )
   } catch (error) {
     db?.close()
@@ -203,10 +225,18 @@ export function restoreDirectory(directory: string, destination: string, key: st
 }
 if (import.meta.main) {
   const { values } = parseArgs({
-    options: { directory: { type: 'string' }, output: { type: 'string' }, 'key-file': { type: 'string' } },
+    options: {
+      directory: { type: 'string' },
+      output: { type: 'string' },
+      'key-file': { type: 'string' },
+      'access-review': { type: 'string' },
+    },
   })
   const key = values['key-file'] ? readFileSync(values['key-file'], 'utf8').trim() : process.env.ARCHIVE_KEY
   if (!values.directory || !values.output || !key)
     throw Error('Pass --directory, --output and --key-file (or set ARCHIVE_KEY).')
-  console.log('Local database restored', restoreDirectory(values.directory, values.output, key))
+  console.log(
+    'Local database restored',
+    restoreDirectory(values.directory, values.output, key, values['access-review'])
+  )
 }

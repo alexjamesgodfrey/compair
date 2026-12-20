@@ -1,0 +1,113 @@
+.publisher {
+  width: 100%;
+  border-block: 1px solid var(--line);
+  padding-block: 16px;
+}
+.publisher summary {
+  font-weight: 600;
+}
+.uploadSection,
+.publishReview,
+.linkedDevice {
+  display: grid;
+  justify-items: start;
+  width: 100%;
+  gap: 16px;
+}
+.uploadSection {
+  padding-top: 18px;
+}
+.uploadSection form {
+  gap: 12px;
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+.uploadSection svg {
+  width: 18px;
+  flex: none;
+}
+.uploadSection p,
+.publishPreviews figcaption,
+.linkedDevice span {
+  font-size: 0.88rem;
+  color: var(--muted);
+}
+.uploadSection code {
+  font: 500 0.86rem var(--mono);
+  color: var(--ink);
+}
+.uploadSection [role='status']:empty {
+  display: none;
+}
+.linkedDevice {
+  gap: 8px;
+}
+.linkedDevice span,
+.uploadSection .secondary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.publishReview {
+  gap: 14px;
+}
+.publishReview .primary {
+  width: 100%;
+}
+.publishCaption {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 6px 18px;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+.publishCaption strong {
+  font: 700 2rem var(--font-display);
+}
+.publishPreviews {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  width: 100%;
+}
+.publishPreviews figure:last-child {
+  grid-column: 1 / -1;
+}
+.publishPreviews img {
+  width: 100%;
+  height: clamp(110px, 24dvh, 270px);
+  object-fit: contain;
+  background: var(--soft);
+  border-radius: 12px;
+}
+.publishPreviews figure:last-child img {
+  height: clamp(72px, 13dvh, 135px);
+}
+.publishPreviews figcaption {
+  margin-top: 4px;
+}
+@media (max-height: 750px) {
+  dialog:has(> .dialogInner > .publishReview) {
+    max-height: calc(100dvh - 24px);
+  }
+  .dialogInner:has(> .publishReview) {
+    gap: 4px;
+    padding-bottom: 14px;
+  }
+  .dialogInner:has(> .publishReview) > .dialogHead {
+    padding-block: 6px;
+  }
+  .publishReview {
+    gap: 9px;
+  }
+  .publishPreviews {
+    row-gap: 8px;
+  }
+  .publishPreviews img {
+    height: clamp(96px, 21dvh, 156px);
+  }
+  .publishPreviews figure:last-child img {
+    height: clamp(60px, 12dvh, 90px);
+  }
+}

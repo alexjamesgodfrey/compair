@@ -2,6 +2,8 @@
 
 Use the fictional contest for screenshots and debugging. Never include real messages, contacts, numbers, screenshots, votes, credentials or private media in commits, issues, test fixtures or logs.
 
+For live contest submissions, follow [Adding plates](docs/adding-plates.md). Use a trusted checkout of main to prepare and publish privately. No branch, pull request or deployment is involved. Disconnect your computer in Account before running untrusted code under the same OS user.
+
 ## Pair up on a change
 
 Install Git and Node.js 24.13 or newer with npm. A collaborator with write access can clone the shared repository and push a feature branch directly. Accept the [invitation](https://github.com/alexjamesgodfrey/compair/invitations) first. Use your own GitHub login and a clean directory.

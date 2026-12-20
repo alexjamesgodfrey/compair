@@ -14,7 +14,7 @@ Run `npm run brand` with your own licensed icon. A fresh clone uses fictional ba
 2. Create a phone-only Clerk instance with a verified custom domain. Configure immutable verified phones, short-lived session claims, sign-in protection, lockouts, cost controls and approved SMS countries. Check regional pricing and delivery before launch. The published preset describes the expected fields and signed claims.
 3. Copy [deployment.json](../infra/deployment.json) to an ignored location. Replace account, zone, service, domains, database, bucket, Clerk application, instance, public key and staging settings. Export `COMPAIR_DEPLOYMENT` as an absolute path to that file for all build and infrastructure commands. Forks can also replace the checked-in public preset.
 4. Install the two nonsecret origin bindings, the D1 and R2 bindings, and the four Worker secrets listed in the [deployment guide](deployment.md). Use separate high-entropy random secrets for phone identity, short-lived network signals and archive encryption. Back up each secret independently. Install the Clerk backend key as the fourth secret.
-5. Apply the numbered SQL migrations in order to the new, empty database. The first migration includes the example calendar. Run `npm run --silent season` to generate SQL for the configured year and review it. A populated season is left intact. On a fresh installation retire any unused example calendar before enabling access. Configure a cutoff job for the closing instant, plus five-minute recovery and daily encrypted backups. The write guard always checks the server clock.
+5. Apply the numbered SQL migrations in order to the new, empty database. The first migration includes the example calendar. Run `npm run --silent season` to generate SQL for the configured year and review it. A populated season is left intact. On a fresh installation retire any unused example calendar before enabling access. Configure a cutoff job for the closing instant, the five-minute recovery clock and the daily 03:15 UTC trigger. Together they run [six-hour encrypted backups](recovery.md#encrypted-backups). The write guard always checks the server clock.
 6. Adopt and verify resources with Alchemy. Inspect the [owner workflow](deployment.md) before release. An initial production resource must already exist. This protects populated deployments from a mistaken second creation.
 
 ## Prepare private input
@@ -68,6 +68,31 @@ Verify the organizer login with a consenting number. Enrollment starts private. 
 
 For an existing installation, back up D1 and record a Time Travel bookmark. Apply missing numbered migrations once in order. [0005](../migrations/0005.sql) adds previews. [0006](../migrations/0006.sql) adds draws, exact undo, avatars and the empty original media allowlist. [0007](../migrations/0007.sql) allows voting on your own entries, including draws, undo and restoration. Apply it before releasing the updated Worker. It creates the new replay view and guards before retiring the superseded triggers. The old view remains available during the rollout. Check integrity, foreign keys, historical event fields, receipts and active vote counts before updating the Worker. Preserve existing media, memberships, entries and votes. [0008](../migrations/0008.sql) creates an empty report access table. Apply it before releasing the Records view. Existing members receive no new rights by default. Never re-run the initial seed against a live contest.
 
+Apply [0009](../migrations/0009.sql) once before releasing photo publishing and the new backup rotation. The new table starts empty. Verify the previous reader grants and the vote ledger before issuing any publisher grants.
+
+## Photo publishing permission
+
+Confirm the publisher's existing verified login with the organizer. Using the private owner connection, bind the year, opaque member ID, exact Clerk subject and verified phone identity hash. Validate one match privately. A username can change. Never identify a publisher by display name alone.
+
+```sql
+INSERT INTO plate_publishers(year,person,account,identity_hash)
+SELECT m.year,p.id,c.sub,i.hash FROM people p
+JOIN memberships m ON m.person=p.id
+JOIN original_members o ON o.year=m.year AND o.person=m.person
+JOIN identities i ON i.person=p.id AND i.disabled=0
+JOIN clerk_accounts c ON c.person=p.id
+WHERE p.invited=1 AND m.year=? AND p.id=? AND c.sub=? AND i.hash=?
+  AND NOT EXISTS (SELECT 1 FROM excluded e WHERE e.year=m.year AND e.voter=p.id);
+```
+
+Confirm exactly one change and record the actor, subject and action in the organizer audit log. Keep actual parameters out of logs and version control. The publisher can now [add reviewed photos](adding-plates.md) during voting. Voting, release and Records permissions remain independent. The original member, verified login, phone, eligibility, consent policy and voting window are checked again when publishing.
+
+To revoke access and disconnect any computer, bind the same year and person ID. Confirm and audit the change. Recheck the identity before granting access again.
+
+```sql
+UPDATE plate_publishers SET revoked=unixepoch()*1000,device=NULL,expires=NULL
+WHERE year=? AND person=? AND revoked IS NULL;
+```
 
 ## Read-only season records
 

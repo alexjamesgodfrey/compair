@@ -34,6 +34,8 @@ exchange/
 *.csv
 *.tsv
 *.token
+*.compair
+plate-reviews/
 *.mobileconfig
 *.p12
 *.cer

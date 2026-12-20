@@ -4,7 +4,7 @@ Use GitHub’s **Security → Report a vulnerability** on the repository. Give t
 
 ## Data boundaries
 
-Clerk verifies the mobile number for hosted contests. D1 stores an HMAC of the canonical number, an opaque member ID and the organizer-assigned display name. Anyone holding the phone key could check candidate numbers. Keep that key and its version history outside D1. An SMS challenge proves possession of a number at that time. It cannot establish a unique person.
+Clerk verifies the mobile number for hosted contests. D1 stores an HMAC of the canonical number, an opaque member ID and a username the member can edit. Anyone holding the phone key could check candidate numbers. Keep that key and its version history outside D1. An SMS challenge proves possession of a number at that time. It cannot establish a unique person.
 
 The app controls contest access independently of Clerk sign-up. The preflight endpoint limits requests by phone hash and by a daily keyed network signal. Clerk controls SMS delivery and its own anti-abuse protections. Requests made directly to the identity provider do not pass through the application budget. Monitor provider usage and supported destinations.
 
@@ -21,6 +21,14 @@ The signed-in bootstrap accepts a Clerk session cookie only on a same-origin JSO
 The optional Records view is limited to an original member with a separately authorized season, account and verified phone identity. The Worker checks those values, eligibility and the standings unlock on every report request. A display name, repository role or client setting cannot grant access. Reports include the vote ledger, upload attributions, ratings and audit history. Identity hashes, phone numbers, authentication data and raw network signals stay out of the response.
 
 The read-only handler has no administrative commands. The existing voting and personal profile controls continue to apply to that member’s own account. Report grants do not survive an offline database restore. Follow the [setup guide](docs/setup.md) to grant or revoke access.
+
+## Photo publishing
+
+[Publishers](docs/adding-plates.md) have a separate, season-specific grant tied to the verified account and phone identity. A publisher can append reviewed entries, credit an original member and include reactions. Log and review publication by the actual publisher independently of the photo credit. This grant cannot overwrite existing photos, moderate voting, read reports or manage access.
+
+Only pair a computer you control, using a code generated on that computer. A pairing code identifies the machine that will receive access. Never paste a code from another person. The local key can upload for up to 24 hours. Anyone running code on the machine as that OS user can use it. **Disconnect computer** invalidates the connection immediately, including after a lost device. If a key might have leaked, disconnect it and remove the corresponding local key from `~/.config/compair` before pairing again. Revoke the publisher grant separately when removing account privileges.
+
+[Database recovery](docs/recovery.md) keeps three encrypted versions. Permission history can be recovered for private review. Reader and publisher grants start empty after a restore. Paired computer keys and fingerprints never enter these archives.
 
 ## Release safety
 

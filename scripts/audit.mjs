@@ -32,6 +32,8 @@ for (const entry of files) {
   )
     issues.push('Unexpected file type')
   const plain = content.toString()
+  if (/\b(?:PAIR-|CompairUpload\s+)[a-f0-9]{64}\b|"format"\s*:\s*"compair-photo-1"/i.test(plain))
+    issues.push('Pairing material or private photo review')
   if (
     content.includes(0) ||
     content.length > 2_000_000 ||

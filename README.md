@@ -2,7 +2,7 @@
 
 Run a private photo competition. Each voter picks a favorite from two entries. Compair refits the standings after each choice and briefly shows both ratings and their signed changes.
 
-[Try the fictional contest](https://compair-staging.alexjamesgodfrey.workers.dev/) · [Contribute](CONTRIBUTING.md) · [Host a contest](docs/setup.md) · [See how ratings work](docs/ranking.md)
+[Try the fictional contest](https://compair-staging.alexjamesgodfrey.workers.dev/) · [Add plates](docs/adding-plates.md) · [Contribute](CONTRIBUTING.md) · [Host a contest](docs/setup.md) · [See how ratings work](docs/ranking.md)
 
 ## Run it locally
 
@@ -16,6 +16,12 @@ npm run dev
 ```
 
 Open <http://127.0.0.1:5173>. Choose **Start voting**, **Explore rankings** or **Try admin**. The demo has 72 illustrated plates, fictional members, example reactions, votes, history and admin tools. It uses SQLite in the browser and makes no authentication or API requests. Reload to resume in the same tab. Sign out to reset the demo. No accounts or local exports are needed.
+
+## Add photos to a running contest
+
+Authorized publishers can use the [photo guide](docs/adding-plates.md) or ask a local coding assistant to follow [AGENTS.md](AGENTS.md). Run `npm run plates:connect` from a trusted clone, then pair your computer in **Account → Plate uploads**. You can also review and publish one prepared file directly in Account. Photos stay out of git. No code deployment or cloud credentials are needed.
+
+The production Worker keeps the three most recent verified encrypted database backups in private R2. See [recovery](docs/recovery.md) for the schedule and offline restore checks.
 
 ## What voters see
 

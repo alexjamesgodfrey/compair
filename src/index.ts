@@ -5,9 +5,10 @@ declare const __STATIC_MANIFEST__: Record<string, StaticFile>
 import { receipt, recoverReceipts } from './receipts.ts'
 import { avatar, changeAvatar, revealedAvatars } from './avatar.ts'
 import { admin } from './admin.ts'
-import { backup } from './backup.ts'
+import { scheduledBackup } from './backup.ts'
 import { activity, detail, directory, directoryVersion, publicBoard, results } from './board.ts'
 import { isReader, report } from './records.ts'
+import { managePublisher, publisherProfile, uploader } from './publishing.ts'
 import {
   budget,
   closed,
@@ -65,7 +66,9 @@ export async function api(
     db = env.DB,
     post = request.method === 'POST'
   requireThat(['GET', 'POST'].includes(request.method), 405, 'Unsupported method.')
-  const maxBody = route === 'avatar' ? 38_000 : 8192
+  const upload = route === 'uploader/add' || route === 'publisher/add'
+  const maxBody = upload ? 1_600_000 : route === 'avatar' ? 38_000 : 8192
+  if (upload) requireThat(request.headers.has('authorization'), 401, 'Sign in to publish.')
   if (post) {
     requireThat(
       request.headers.get('Origin') === env.ORIGIN &&
@@ -99,6 +102,11 @@ export async function api(
   requireThat(body && typeof body === 'object' && !Array.isArray(body))
   const s = await getSeason(db, Number(url.searchParams.get('year') || 0)),
     y = s.year
+  if (route.startsWith('uploader/')) {
+    requireThat(post, 405)
+    requireThat(url.searchParams.get('year') === String(y), 400, 'Select an explicit season.')
+    return json(await uploader(env, s, request, route.slice(9), body))
+  }
   if (route === 'info' && !post)
     return json({ year: y, now: Date.now(), closes: s.closes, open: !!s.enrollment, closed: closed(s) })
   if (route === 'phone' && post) {
@@ -144,7 +152,7 @@ export async function api(
     unlocked = count >= config.unlock,
     requiresConsent = !m.consent && (config.requirePrivateConsent || !!s.enrollment || !m.invited)
   const profile = async () => {
-    const [[seasons, last, restricted], reader, picture] = await Promise.all([
+    const [[seasons, last, restricted], reader, picture, publisher] = await Promise.all([
       db.batch<{ year: number; aid: string }>([
         sql(db, 'SELECT year FROM memberships WHERE person=? ORDER BY year DESC', m.id),
         sql(db, 'SELECT aid FROM live_votes WHERE voter=? AND year=? ORDER BY id DESC LIMIT 1', m.id, y),
@@ -152,12 +160,14 @@ export async function api(
       ]),
       isReader(env, y, m, user),
       avatar(db, m.id),
+      publisherProfile(env, s, m, user),
     ])
     return {
       alias: m.alias,
       originals: !!m.originals,
       avatar: picture,
       reader,
+      publisher,
       id: m.id,
       consent: !!m.consent,
       requiresConsent,
@@ -288,6 +298,10 @@ export async function api(
     return json({ ok: true })
   }
   requireThat(!requiresConsent, 403, 'Acknowledge vote visibility first.')
+  if (route.startsWith('publisher/')) {
+    requireThat(post, 405)
+    return json(await managePublisher(env, s, m, user, route.slice(10), body))
+  }
   if (route === 'avatar' && post) return json(await changeAvatar(db, m.id, body))
   if (route === 'ahead' && post) {
     await budget(db, 'ahead:' + m.id, 100, 60000)
@@ -450,18 +464,21 @@ export default {
     return serve(req, env, ctx)
   },
   async scheduled(event: ScheduledController, env: Env) {
-    const db = env.DB
-    const seasons = await many<{ year: number }>(db, 'SELECT year FROM seasons WHERE active=1')
-    for (const s of seasons) {
-      await rebuild(db, s.year)
-      await recoverReceipts(db, s.year)
-    }
-    const now = Date.now()
-    await db.batch(
-      ['holds', 'replay_holds', 'upcoming', 'limits', 'signals'].map((t) =>
-        sql(db, 'DELETE FROM ' + t + ' WHERE expires<=?', now)
+    try {
+      const db = env.DB
+      const seasons = await many<{ year: number }>(db, 'SELECT year FROM seasons WHERE active=1')
+      for (const s of seasons) {
+        await rebuild(db, s.year)
+        await recoverReceipts(db, s.year)
+      }
+      const now = Date.now()
+      await db.batch(
+        ['holds', 'replay_holds', 'upcoming', 'limits', 'signals'].map((t) =>
+          sql(db, 'DELETE FROM ' + t + ' WHERE expires<=?', now)
+        )
       )
-    )
-    if (event.cron === '15 3 * * *') await backup(env)
+    } finally {
+      await scheduledBackup(env, event)
+    }
   },
 }
