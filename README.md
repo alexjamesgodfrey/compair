@@ -31,7 +31,7 @@ The production Worker keeps the three most recent verified encrypted database ba
 - Everyone can vote on their own plates. These votes count equally. The picker balances exposure across plates, rotates contributors and avoids showing the same plate again in the next two matchups when possible.
 - The first ten active choices unlock Rankings, Stats, Activity and individual score histories. Undoing the tenth relocks them. The threshold is configurable.
 - Drag across the live Elo distribution to inspect a plate, use the arrows to step through ties or select a standard deviation band to see how many plates fall inside it.
-- The board shows coverage, provisional results, ties and score uncertainty. Voters can inspect opponents, member choices and their own agreement with the group. Contributor credit is optional.
+- The board shows coverage, provisional results, ties and score uncertainty. Voters can inspect opponents, member choices and their own agreement with the group. People compares everyone’s plates and voting. By default it names a contributor only to the original group. Each member can open that up or hide it in Account.
 - In Account, edit your username, shuffle the random racing helmet or upload a photo. Avatars accompany names in contributor standings, activity, vote histories and admin tools. Only the uploader and original group see a profile photo. Other voters see illustrations and redacted scenes.
 - The organizer can invite people, open enrollment, preview corrections, restore excluded votes, inspect revisions and download a ranked sequence.
 

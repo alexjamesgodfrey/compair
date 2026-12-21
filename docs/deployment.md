@@ -74,3 +74,5 @@ A release credential needs no separate D1, R2, DNS or Clerk permission. [Cloudfl
 To revoke a release grant, remove `COMPAIR_DEPLOYER_ID` from the production environment, cancel outstanding release jobs and check the last deployed revision. Revoke repository collaboration and contest report access separately.
 
 Keep credentials out of repository secrets, fork workflows and pull-request jobs. Rotate each scoped token ahead of its expiration. For an emergency rollback, suspend releases, restore the last verified Cloudflare Worker version and re-check its bindings, data and asset versions. Reconcile Alchemy with fresh observations before the next release. Use a reviewed forward migration for schema issues.
+
+Releases before the People page treat any nonzero `people.credits` as public credit. Before rolling back past it, run `UPDATE people SET credits=0 WHERE credits<0` so hidden members are not named in contributor standings.

@@ -90,7 +90,8 @@ export function Rankings({ data: d, open }: Data) {
         {tab === 'Contributors' ? (
           <>
             <p>
-              Average rating across each contributor’s ranked plates. Only people who opted in appear here.
+              Average rating across each contributor’s ranked plates. See People for weighted ratings and full
+              profiles.
             </p>
             {d.contributors.map((c, i) => (
               <div key={c.alias} className="simpleRow contributor">
@@ -102,7 +103,7 @@ export function Rankings({ data: d, open }: Data) {
                 <strong>{number(c.mean)}</strong>
               </div>
             ))}
-            {!d.contributors.length && <p>No contributors have opted in yet.</p>}
+            {!d.contributors.length && <p>No contributors to show yet.</p>}
           </>
         ) : (
           <>

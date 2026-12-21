@@ -172,7 +172,7 @@ test('private invites skip acknowledgement without manufacturing consent or cont
   const profile = await ok(h, 'me', 1)
   assert.equal(profile.requiresConsent, false)
   assert.equal(profile.consent, false)
-  assert.equal(profile.credits, false)
+  assert.equal(profile.credits, 0)
   await ok(h, 'profile', 1, { credits: true })
   assert.deepEqual(
     [...Object.values(h.db.prepare('SELECT consent,credits FROM people WHERE id=?').get(h.ids[1])!)],

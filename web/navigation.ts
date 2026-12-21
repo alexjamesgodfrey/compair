@@ -1,6 +1,6 @@
 // Navigation belongs to this history entry, never to a shared URL. Server
 // authorization and the ledger, not this hint, decide what can be restored.
-export type Page = 'Vote' | 'Rankings' | 'Stats' | 'Activity' | 'Account' | 'Admin' | 'Records'
+export type Page = 'Vote' | 'Rankings' | 'People' | 'Stats' | 'Activity' | 'Account' | 'Admin' | 'Records'
 type Position = {
   scope: string
   year: number
@@ -8,6 +8,10 @@ type Position = {
   detail?: string
   statPlate?: string
   statBand?: number
+  lens?: string
+  person?: string
+  duel?: string[]
+  each?: boolean
   shot?: number
   memberVote?: number
   all?: boolean

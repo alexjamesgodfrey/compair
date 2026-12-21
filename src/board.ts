@@ -35,6 +35,11 @@ export const directory = (db: D1Database, year: number) =>
     year
   )
 
+// Photo credit has three settings. 0 is the default and shows a member's plates
+// to the original group. 1 shows them to every voter and -1 to nobody else.
+export const contributes = (m: Pick<Member, 'credits'>, viewer: Member) =>
+  m.credits === 1 || (m.credits === 0 && !!viewer.originals)
+
 // A rename or credit preference can change without a new vote. Never send
 // the directory, person IDs or uncredited names in the version response.
 export async function directoryVersion(members: DirectoryEntry[]) {
@@ -45,7 +50,7 @@ export async function directoryVersion(members: DirectoryEntry[]) {
 
 export async function results(db: D1Database, s: Season) {
   const snap = await rebuild(db, s.year)
-  const [cat, votes, members, version] = await Promise.all([
+  const [cat, votes, members, version, owners] = await Promise.all([
     catalog(db, s.year),
     many<Vote>(
       db,
@@ -55,6 +60,12 @@ export async function results(db: D1Database, s: Season) {
     ),
     directory(db, s.year),
     one<{ n: number }>(db, 'SELECT count(*) n FROM snapshots WHERE year=? AND final=1', s.year),
+    many<DirectoryEntry>(
+      db,
+      `SELECT id,alias,credits FROM people WHERE id IN (SELECT u.owner FROM uploads u
+       JOIN shots t ON t.upload=u.id JOIN entries e ON e.id=t.entry WHERE u.year=? AND t.approved=1 AND e.live=1)`,
+      s.year
+    ),
   ])
   const ids: number[] = JSON.parse(snap.active_ids)
   requireThat(
@@ -69,12 +80,23 @@ export async function results(db: D1Database, s: Season) {
   const scored = new Set(scores.map((x) => x.id))
   const additions = Object.keys(cat.cards).filter((id) => !scored.has(id))
   if (additions.length) scores.push(...fit(additions, []).scores)
-  const lookup = new Map(scores.map((x) => [x.id, x]))
   const aliases = new Map(members.map((p) => [p.id, p.alias]))
-  const stats = members
-    .filter((m) => m.credits)
+  const split = scores
+    .filter(
+      (x) =>
+        x.voters >= config.ranking.provisionalVoters && x.games - x.draws >= config.ranking.provisionalGames
+    )
+    .map((x) => ({ ...x, split: 1 - Math.abs((2 * x.wins) / (x.games - x.draws) - 1) }))
+    .sort((a, b) => b.split - a.split || b.games - a.games)
+  return { snap, cat, votes, aliases, members, owners, scores, split, revision: version?.n || 0 }
+}
+export type Results = Awaited<ReturnType<typeof results>>
+function contributors(r: Results, viewer: Member) {
+  const lookup = new Map(r.scores.map((x) => [x.id, x]))
+  return r.owners
+    .filter((m) => contributes(m, viewer))
     .map((m) => {
-      const entries = [...new Set(cat.rows.filter((r) => r.owner === m.id).map((r) => r.id))]
+      const entries = [...new Set(r.cat.rows.filter((x) => x.owner === m.id).map((x) => x.id))]
         .map((id) => lookup.get(id)!)
         .filter((x) => x?.games)
       return {
@@ -85,17 +107,30 @@ export async function results(db: D1Database, s: Season) {
     })
     .filter((x) => x.count)
     .sort((a, b) => b.mean - a.mean)
-  const split = scores
-    .filter(
-      (x) =>
-        x.voters >= config.ranking.provisionalVoters && x.games - x.draws >= config.ranking.provisionalGames
-    )
-    .map((x) => ({ ...x, split: 1 - Math.abs((2 * x.wins) / (x.games - x.draws) - 1) }))
-    .sort((a, b) => b.split - a.split || b.games - a.games)
-  return { snap, cat, votes, aliases, members, scores, stats, split, revision: version?.n || 0 }
 }
-type Results = Awaited<ReturnType<typeof results>>
+// Compare a voter with a refit that leaves out every choice they made.
+export function agreement(r: Results, mine: (v: Vote) => boolean) {
+  const ref = fit(
+    Object.keys(r.cat.cards),
+    r.votes.filter((v) => !mine(v)),
+    [],
+    false
+  ).scores
+  const lookup = new Map(ref.map((x) => [x.id, x]))
+  let agree = 0,
+    decided = 0
+  for (const v of r.votes) {
+    if (v.winner === null || !mine(v)) continue
+    const win = lookup.get(v.winner)!,
+      loss = lookup.get(loser(v))!
+    if (!win.games || !loss.games || Math.abs(win.score - loss.score) < config.ranking.tiePoints) continue
+    decided++
+    if (win.score > loss.score) agree++
+  }
+  return { agree, decided }
+}
 export async function publicBoard(db: D1Database, r: Results, viewer: Member) {
+  const stats = contributors(r, viewer)
   return {
     year: r.snap.year,
     snapshot: r.snap.id,
@@ -111,11 +146,11 @@ export async function publicBoard(db: D1Database, r: Results, viewer: Member) {
     covered: r.scores.filter((x) => x.games >= config.ranking.provisionalGames).length,
     scores: r.scores,
     cards: r.cat.cards,
-    contributors: r.stats,
+    contributors: stats,
     avatars: await namedAvatars(
       db,
       viewer,
-      r.stats.map((c) => c.alias)
+      stats.map((c) => c.alias)
     ),
     divisive: r.split.slice(0, 5),
     voters: new Set(r.votes.map((x) => x.voter)).size,
@@ -156,23 +191,7 @@ export async function activity(db: D1Database, r: Results, view: string, me: Mem
   const picks = personal
     .filter((x) => x.wins > 0)
     .map((x) => ({ id: x.id, games: x.games, wins: x.wins, tier: Math.round(x.s * 2) }))
-  const ref = fit(
-    Object.keys(r.cat.cards),
-    r.votes.filter((v) => r.aliases.get(v.voter) !== member),
-    [],
-    false
-  ).scores
-  const lookup = new Map(ref.map((x) => [x.id, x]))
-  let agree = 0,
-    decided = 0
-  for (const v of group) {
-    if (v.winner === null) continue
-    const win = lookup.get(v.winner)!,
-      loss = lookup.get(loser(v))!
-    if (!win.games || !loss.games || Math.abs(win.score - loss.score) < config.ranking.tiePoints) continue
-    decided++
-    if (win.score > loss.score) agree++
-  }
+  const { agree, decided } = agreement(r, (v) => r.aliases.get(v.voter) === member)
   return {
     names,
     avatars: await namedAvatars(db, me, names),

@@ -155,7 +155,7 @@ test('only the signed-in member can rename, without changing grants, scores or h
   ])
     assert.equal((await save(bad)).status, 400)
   assert.equal((await h.send('me', 1)).json.alias, before.alias)
-  assert.equal((await h.send('me', 1)).json.credits, true)
+  assert.equal((await h.send('me', 1)).json.credits, 1)
   assert.equal((await save('  Montre\u0301al   42 ')).status, 200)
   const label = 'Montréal 42'
   const me = (await h.send('me', 1)).json

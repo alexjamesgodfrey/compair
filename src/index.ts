@@ -7,6 +7,7 @@ import { avatar, changeAvatar, revealedAvatars } from './avatar.ts'
 import { admin } from './admin.ts'
 import { scheduledBackup } from './backup.ts'
 import { activity, detail, directory, directoryVersion, publicBoard, results } from './board.ts'
+import { people } from './people.ts'
 import { isReader, report } from './records.ts'
 import { managePublisher, publisherProfile, uploader } from './publishing.ts'
 import {
@@ -172,7 +173,7 @@ export async function api(
       id: m.id,
       consent: !!m.consent,
       requiresConsent,
-      credits: !!m.credits,
+      credits: m.credits,
       admin: m.role === 'admin',
       count,
       year: y,
@@ -190,13 +191,14 @@ export async function api(
     // Navigation is a hint, never evidence of identity, role or vote count.
     const same = body.scope === me.id && body.year === y
     let page =
-      same && ['Vote', 'Rankings', 'Stats', 'Activity', 'Admin', 'Records', 'Account'].includes(body.page)
+      same &&
+      ['Vote', 'Rankings', 'People', 'Stats', 'Activity', 'Admin', 'Records', 'Account'].includes(body.page)
         ? body.page
         : 'Vote'
     if (
       (page === 'Admin' && !me.admin) ||
       (page === 'Records' && !me.reader) ||
-      (!me.unlocked && ['Rankings', 'Stats', 'Activity', 'Records'].includes(page))
+      (!me.unlocked && ['Rankings', 'People', 'Stats', 'Activity', 'Records'].includes(page))
     )
       page = 'Vote'
     if (me.closed && me.unlocked && page === 'Vote') page = 'Rankings'
@@ -253,7 +255,7 @@ export async function api(
     if (
       me.unlocked &&
       !requiresConsent &&
-      ['Rankings', 'Stats', 'Activity', 'Admin', 'Records'].includes(page)
+      ['Rankings', 'People', 'Stats', 'Activity', 'Admin', 'Records'].includes(page)
     ) {
       const r = await results(db, s)
       const board = await publicBoard(db, r, m)
@@ -269,6 +271,7 @@ export async function api(
         ...base,
         board,
         activity: page === 'Activity' ? await activity(db, r, '', m, Number(body.memberVote)) : undefined,
+        people: page === 'People' ? await people(db, s, r, m) : undefined,
         detail: selected ? await detail(db, s, r, selected, m) : undefined,
       })
     }
@@ -276,7 +279,8 @@ export async function api(
   }
   if (route === 'profile' && post) {
     requireThat(
-      (!requiresConsent || body.consent === true) && typeof body.credits === 'boolean',
+      (!requiresConsent || body.consent === true) &&
+        (typeof body.credits === 'boolean' || [-1, 0, 1].includes(body.credits)),
       400,
       'Acknowledge how voting activity is shared.'
     )
@@ -290,7 +294,8 @@ export async function api(
        consent=CASE WHEN ? THEN 1 ELSE consent END,
        joined=CASE WHEN ? THEN coalesce(joined,unixepoch()*1000) ELSE joined END
        WHERE id=?`,
-      Number(body.credits),
+      // An older open tab sends a checkbox. Unchecked must not undo a hidden name.
+      body.credits === false ? Math.min(0, m.credits) : Number(body.credits),
       alias,
       Number(requiresConsent),
       Number(requiresConsent),
@@ -405,7 +410,7 @@ export async function api(
       closed: closed(s),
     })
   }
-  requireThat(route === 'board' || route === 'activity' || route === 'detail', 404, 'Unknown route.')
+  requireThat(['board', 'activity', 'detail', 'people'].includes(route), 404, 'Unknown route.')
   const result = await results(db, s)
   if (route === 'activity')
     return json(
@@ -417,6 +422,7 @@ export async function api(
         Number(body.memberVote)
       )
     )
+  if (route === 'people') return json(await people(db, s, result, m))
   if (route === 'detail') return json(await detail(db, s, result, url.searchParams.get('id') || '', m))
   return json(await publicBoard(db, result, m))
 }

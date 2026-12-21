@@ -39,6 +39,7 @@ await build({ mode: 'integration', build: { outDir: '.cache/integration', emptyO
 await withServer('test/local.ts', 4187, [
   'records',
   'stats',
+  'people',
   'layouts',
   'lifecycle',
   'resume',

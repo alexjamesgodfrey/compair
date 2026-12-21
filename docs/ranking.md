@@ -69,3 +69,13 @@ The [voting guard](../migrations/0007.sql) applies the deadline during writes. A
 - [Bradley and Terry, 1952](https://doi.org/10.1093/biomet/39.3-4.324)
 - [Hunter, 2004](https://doi.org/10.1214/aos/1079120141)
 - [Wauthier, Jordan and Jojic, 2013](https://proceedings.mlr.press/v28/wauthier13.html)
+
+## People
+
+A garage is every plate one person entered. Its rating is the average of its rated plates, weighted by the votes on each plate, together with 40 imaginary votes at the 1500 base. That is about ten typical plates. It keeps a couple of lucky uploads from outranking a deep collection. Best five averages the top five plates and counts an empty spot as 1500.
+
+Taste compares each voter with a refit that excludes all of their choices, the same measure Activity uses. It needs ten comparable votes. Fans and rivals need three matchups. Matchups between two plates in one garage are left out of both. The arrows compare garage ratings with the last snapshot at least a day old.
+
+The head-to-head percentage averages the model’s win chance over every pairing of the two garages. The series is a browser simulation that uses those chances. It never records a vote.
+
+`people.credits` decides who sees a member’s plates by name. The default, 0, is the original group. 1 is every voter and −1 is nobody else. Voting activity stays visible to every voter who has unlocked results.

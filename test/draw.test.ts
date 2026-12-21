@@ -434,7 +434,11 @@ test('named avatars follow the visible names, viewer permissions, credit setting
     (await request(h, 'admin/signals', 0, {})).find((s: any) => s.alias === alias).avatar,
     photo
   )
+  // The default shows a contributor to the original group only.
   await request(h, 'profile', 1, { credits: false })
+  assert(Object.hasOwn((await via(0)).board.avatars, alias))
+  assert(!Object.hasOwn((await via(2)).board.avatars, alias))
+  await request(h, 'profile', 1, { credits: -1 })
   assert(!Object.hasOwn((await via(0)).board.avatars, alias))
   const group = { people: [h.ids[1]], restore: false }
   const { expected } = await request(h, 'admin/preview', 0, group)

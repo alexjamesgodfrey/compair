@@ -1,0 +1,627 @@
+.people {
+  container: people / inline-size;
+}
+.block {
+  margin-top: 56px;
+  scroll-margin-top: 16px;
+}
+.block > p {
+  margin-top: 6px;
+}
+.blockHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+}
+.lenses {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.lenses button {
+  min-height: 44px;
+  padding-inline: 14px;
+  border-radius: 11px;
+  background: var(--soft);
+  font-size: 0.93rem;
+  font-weight: 550;
+}
+.lenses [aria-pressed='true'] {
+  background: var(--ink);
+  color: white;
+}
+.race {
+  margin-top: 24px;
+}
+.lensNote {
+  margin-top: 14px;
+  min-height: 1.5em;
+}
+.myPlace {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 18px;
+  padding: 14px 14px 14px 20px;
+  border-radius: 14px;
+  background: #fcf0d3;
+}
+.myPlace strong {
+  display: block;
+  font-size: 1.32rem;
+  letter-spacing: -0.035em;
+  line-height: 1.25;
+}
+.myPlace .primary {
+  flex-shrink: 0;
+}
+.track {
+  position: relative;
+  margin-top: 16px;
+}
+/* One checkered finish line runs behind every lane. */
+.track::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  right: calc(var(--value) + 10px);
+  width: 12px;
+  background: repeating-conic-gradient(#132f50 0 25%, #fff 0 50%) 0 0 / 12px 12px;
+  opacity: 0.2;
+}
+.track,
+.race .axis {
+  --value: 56px;
+  --rank: 52px;
+}
+.lane {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--rank) minmax(0, 1fr) var(--value);
+  align-items: center;
+  width: 100%;
+  min-height: 46px;
+  text-align: left;
+  border-radius: 10px;
+}
+.lane > strong {
+  text-align: right;
+}
+.laneRank {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  padding-left: 6px;
+  font: 700 1.35rem/1 var(--font-display);
+}
+.laneRank small {
+  font: 600 0.72rem/1 var(--font-sans);
+}
+.road {
+  position: relative;
+  height: 32px;
+  margin-right: 28px;
+  background: linear-gradient(90deg, #132f5038 55%, transparent 0) 0 50% / 18px 1.5px repeat-x;
+}
+.car {
+  position: absolute;
+  top: 0;
+  width: 32px;
+  height: 32px;
+}
+.car .memberName {
+  display: block;
+}
+.car .memberName .avatar {
+  width: 32px;
+  height: 32px;
+  box-shadow: 0 0 0 3px #fff;
+}
+.car .memberName > span {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  max-width: min(170px, 46cqw);
+  padding-inline: 7px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: #fff;
+  font-size: 0.93rem;
+  font-weight: 550;
+}
+.car[data-side='right'] .memberName > span {
+  left: calc(100% + 3px);
+}
+.car[data-side='left'] .memberName > span {
+  right: calc(100% + 3px);
+}
+.lane[data-self='true'] .memberName .avatar {
+  box-shadow: 0 0 0 3px var(--accent);
+}
+.lane[data-self='true'] .memberName > span,
+.lane[data-self='true'] > strong {
+  color: var(--accent);
+}
+.axis {
+  display: flex;
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+.race .axis {
+  margin: 6px calc(var(--value) + 28px) 0 var(--rank);
+}
+.trophies {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr));
+  gap: 14px;
+  margin-top: 20px;
+}
+.trophy {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px;
+  text-align: left;
+  border-radius: 16px;
+  background: var(--soft);
+}
+.trophyName strong {
+  display: block;
+  font-size: 1.12rem;
+  letter-spacing: -0.03em;
+}
+.trophyName span,
+.trophyNext {
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+.trophyArt {
+  display: grid;
+  place-items: center;
+  height: 84px;
+}
+.trophyArt .memberName .avatar {
+  width: 76px;
+  height: 76px;
+}
+.trophyArt .memberName > span {
+  display: none;
+}
+.trophyArt img {
+  max-width: 100%;
+  height: 84px;
+  object-fit: contain;
+  border-radius: 6px;
+}
+.trophyWinner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: auto;
+}
+.trophyWinner .memberName {
+  font-weight: 550;
+}
+.trophyWinner > strong {
+  font-size: 1.2rem;
+  letter-spacing: -0.03em;
+  white-space: nowrap;
+}
+.trophyWinner[data-plain='true'] .avatar {
+  display: none;
+}
+.trophyNext {
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.showcase {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(46%, 200px), 1fr));
+  gap: 26px 16px;
+  margin-top: 20px;
+}
+.showPlate > button {
+  display: grid;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  border-radius: 12px;
+}
+.showImage {
+  display: grid;
+  place-items: center;
+  grid-template-rows: minmax(0, 1fr);
+  aspect-ratio: 1.9;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--soft);
+  overflow: hidden;
+}
+.showImage img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.showLabel {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.showLabel strong {
+  flex: 1;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
+}
+.showRank {
+  font: 700 1.25rem/1 var(--font-display);
+}
+.showLabel > :last-child {
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+.showPlate .showOwner {
+  min-height: 44px;
+  align-items: center;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.duel {
+  display: grid;
+  gap: 22px;
+  margin-top: 20px;
+}
+.corners {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+}
+.corners > span {
+  color: var(--muted);
+}
+.corners label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.corners select {
+  flex: 1;
+  width: 100%;
+  height: 48px;
+  text-overflow: ellipsis;
+}
+.corners .memberName .avatar,
+.driverHead .memberName .avatar {
+  width: 44px;
+  height: 44px;
+}
+.corners .memberName > span,
+.driverHead .memberName > span {
+  display: none;
+}
+.odds > div:first-child {
+  display: flex;
+  justify-content: space-between;
+  font-size: 1.7rem;
+  letter-spacing: -0.045em;
+  line-height: 1.2;
+}
+.oddsBar {
+  display: flex;
+  gap: 2px;
+  height: 12px;
+  margin: 8px 0 12px;
+}
+.oddsBar i {
+  flex-basis: 0;
+  background: var(--ink);
+  border-radius: 4px 0 0 4px;
+  transition: flex-grow 0.4s ease-out;
+}
+.oddsBar i + i {
+  background: var(--accent);
+  border-radius: 0 4px 4px 0;
+}
+.duel h3,
+.driver h3 {
+  margin: 0;
+}
+.score {
+  min-height: 1.5em;
+}
+.score[data-over='true'] {
+  color: var(--ink);
+  font-size: 1.32rem;
+  font-weight: 600;
+  letter-spacing: -0.035em;
+}
+.seeds {
+  display: grid;
+}
+.seeds li {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  padding-block: 10px;
+  border-top: 1px solid var(--line);
+  transition: opacity 0.25s;
+}
+.seeds button {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 52px;
+  padding: 6px 10px;
+  text-align: left;
+  border-radius: 10px;
+}
+.seeds button + button {
+  flex-direction: row-reverse;
+  text-align: right;
+}
+.seeds strong {
+  display: block;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.seeds small {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.seeds [data-result='won'] {
+  background: #e2f1e9;
+}
+.seeds [data-result='lost'] .thumb {
+  opacity: 0.45;
+}
+.driver {
+  display: grid;
+  gap: 26px;
+}
+.driverHead {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 16px;
+}
+.driverHead .memberName .avatar {
+  width: 68px;
+  height: 68px;
+}
+.driverHead p strong {
+  color: var(--ink);
+}
+.driver .titles {
+  margin-top: -12px;
+  color: #8f4a0a;
+  font-weight: 550;
+}
+.steps {
+  display: flex;
+  gap: 8px;
+}
+.facts {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 20px 16px;
+  padding-block: 18px;
+  border-block: 1px solid var(--line);
+}
+.facts dt {
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+.facts dd:nth-of-type(1) {
+  font-size: 1.5rem;
+  font-weight: 570;
+  letter-spacing: -0.045em;
+  line-height: 1.3;
+}
+.facts .sub {
+  color: var(--muted);
+}
+.strip {
+  position: relative;
+  height: 56px;
+  margin: 14px 8px 0;
+  cursor: crosshair;
+  touch-action: pan-y pinch-zoom;
+  border-bottom: 1px solid #91a3b5;
+}
+.strip:focus-visible {
+  outline: 3px solid #0877ca;
+  outline-offset: 6px;
+  border-radius: 6px;
+}
+.strip i {
+  position: absolute;
+  bottom: 0;
+  width: 2px;
+  height: 14px;
+  margin-left: -1px;
+  background: #b4cee2;
+  pointer-events: none;
+}
+.strip .own {
+  height: 32px;
+  width: 4px;
+  margin-left: -2px;
+  border-radius: 2px 2px 0 0;
+  background: var(--ink);
+  box-shadow: 0 0 0 1px #fff;
+}
+.strip [data-on='true'] {
+  z-index: 1;
+  height: 50px;
+  background: var(--accent);
+}
+.driver .axis {
+  margin: 5px 8px 0;
+}
+.stripPlate {
+  display: grid;
+  grid-template-columns: auto 1fr 18px;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  margin-top: 12px;
+  padding: 10px 12px;
+  text-align: left;
+  border-radius: 12px;
+  background: var(--soft);
+}
+.stripPlate .sub {
+  display: block;
+  color: var(--muted);
+}
+.allPlates {
+  border: 0;
+  padding-bottom: 0;
+}
+.allPlates .simpleRow {
+  display: grid;
+  grid-template-columns: 5ch 1fr auto;
+}
+.bonds .simpleRow {
+  display: grid;
+  grid-template-columns: 1fr 1.2fr 1.4fr;
+}
+.bonds .simpleRow > span:not(.memberName) {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.bonds .simpleRow > :last-child {
+  text-align: right;
+}
+.inline {
+  font-weight: 600;
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.driver > .secondary {
+  justify-self: start;
+}
+@media (hover: hover) {
+  .lenses [aria-pressed='false']:hover {
+    background: #dde8f0;
+  }
+  .lane:hover,
+  .lane:hover .memberName > span {
+    background-color: var(--soft);
+  }
+  .trophy:hover,
+  .showPlate > button:first-child:hover .showImage {
+    box-shadow: inset 0 0 0 2px var(--ink);
+  }
+  .showOwner:hover {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+  .seeds button:not([data-result]):hover,
+  .bonds .simpleRow:hover {
+    background: var(--soft);
+  }
+}
+@container people (max-width: 600px) {
+  .block {
+    margin-top: 44px;
+  }
+  .lenses button {
+    padding-inline: 11px;
+    font-size: 0.88rem;
+  }
+  .track,
+  .race .axis {
+    --value: 46px;
+    --rank: 44px;
+  }
+  .laneRank {
+    padding-left: 0;
+  }
+  .trophies {
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .trophy {
+    padding: 14px;
+    gap: 12px;
+  }
+  .trophyArt,
+  .trophyArt img {
+    height: 64px;
+  }
+  .trophyArt .memberName .avatar {
+    width: 60px;
+    height: 60px;
+  }
+  .trophyWinner {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+  .trophyName span,
+  .trophyNext {
+    font-size: 0.82rem;
+  }
+  .showLabel {
+    gap: 5px;
+    font-size: 0.92rem;
+  }
+  .showLabel > :last-child {
+    font-size: 0.8rem;
+  }
+  .corners {
+    gap: 8px;
+  }
+  .corners label {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .corners .memberName {
+    align-self: center;
+  }
+  .corners select {
+    flex: none;
+    padding-inline: 8px 20px;
+  }
+  .seeds li {
+    gap: 6px;
+  }
+  .seeds button,
+  .seeds button + button {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+  .seeds button + button {
+    align-items: flex-end;
+  }
+}
+@media (max-width: 600px) {
+  .facts {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .driverHead {
+    gap: 12px;
+  }
+  .driverHead .memberName .avatar {
+    width: 52px;
+    height: 52px;
+  }
+  .bonds .simpleRow {
+    grid-template-columns: 1fr auto;
+    gap: 2px 12px;
+  }
+  .bonds .simpleRow > :first-child {
+    grid-column: 1/-1;
+  }
+}

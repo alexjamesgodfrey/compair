@@ -79,6 +79,7 @@ try {
   await btn('Open menu').click()
   assert(await btn('Rankings').isDisabled())
   assert(await btn('Stats').isDisabled())
+  assert(await btn('People').isDisabled())
   assert(await btn('Activity').isDisabled())
   await btn('Admin').click()
   let sw = p.getByRole('switch', { name: 'Open enrollment' })

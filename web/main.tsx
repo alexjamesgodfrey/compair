@@ -22,6 +22,8 @@ import type { Profile, Board, Ballot } from './common.tsx'
 import { HeroPlate } from './HeroPlate.tsx'
 import { Vote } from './Vote.tsx'
 import { Stats } from './Stats.tsx'
+import { People } from './People.tsx'
+import type { PeopleData } from './People.tsx'
 import { Rankings, Activity, Detail } from './Results.tsx'
 import type { ActivityData, DetailData } from './Results.tsx'
 import { Admin } from './Admin.tsx'
@@ -84,6 +86,7 @@ type Boot = {
   now: number
   board?: Board
   activity?: ActivityData
+  people?: PeopleData
   detail?: DetailData
   ballot?: Ballot
   crops?: Record<string, string>
@@ -311,9 +314,13 @@ function Account({
             }}
           />
         </label>
-        <label className="check">
-          <input type="checkbox" checked={credits} onChange={(e) => credit(e.target.checked)} />
-          Credit my plates in contributor standings.
+        <label>
+          Show my plates on People
+          <select value={credits} onChange={(e) => credit(+e.target.value)}>
+            <option value={0}>To the original group</option>
+            <option value={1}>To everyone who votes</option>
+            <option value={-1}>To nobody else</option>
+          </select>
         </label>
         {me.requiresConsent && (
           <label className="check">
@@ -373,7 +380,7 @@ function App() {
   const [refresh, bump] = useState(0),
     [offline, connect] = useState(!navigator.onLine)
   const go = (p: Page) => {
-    if (['Activity', 'Rankings', 'Stats', 'Records'].includes(p) && !me?.unlocked) return
+    if (['Activity', 'Rankings', 'People', 'Stats', 'Records'].includes(p) && !me?.unlocked) return
     if (p === 'Records' && !me?.reader) return
     initial.current = null
     if (me && page !== p) visit(me.id, me.year, p)
@@ -388,11 +395,11 @@ function App() {
     const m = await call<Profile>('me')
     setMe(m)
     if (m.requiresConsent) view('Account')
-    else if (m.closed && m.unlocked) view((p) => (p === 'Stats' ? p : 'Rankings'))
+    else if (m.closed && m.unlocked) view((p) => (p === 'Stats' || p === 'People' ? p : 'Rankings'))
     else
       view((p) =>
         (p === 'Records' && !m.reader) ||
-        (!m.unlocked && ['Rankings', 'Stats', 'Activity', 'Records'].includes(p))
+        (!m.unlocked && ['Rankings', 'People', 'Stats', 'Activity', 'Records'].includes(p))
           ? 'Vote'
           : p
       )
@@ -502,7 +509,7 @@ function App() {
     return () => clearTimeout(t)
   }, [me, offset])
   useEffect(() => {
-    if (!me?.unlocked || !['Rankings', 'Stats', 'Activity', 'Admin', 'Records'].includes(page)) {
+    if (!me?.unlocked || !['Rankings', 'People', 'Stats', 'Activity', 'Admin', 'Records'].includes(page)) {
       if (!me?.unlocked) load(undefined)
       return
     }
@@ -562,7 +569,7 @@ function App() {
   }, [me?.unlocked, me?.year, me?.closed, page, refresh])
   const nav = me && !me.requiresConsent && (
     <>
-      {(['Vote', 'Rankings', 'Stats', 'Activity'] as Page[]).map((p) => (
+      {(['Vote', 'Rankings', 'People', 'Stats', 'Activity'] as Page[]).map((p) => (
         <button
           key={p}
           disabled={!me.unlocked && p !== 'Vote'}
@@ -705,6 +712,14 @@ function App() {
             </div>
           ) : page === 'Rankings' ? (
             <Rankings data={board} open={selectDetail} />
+          ) : page === 'People' ? (
+            <People
+              key={me.id + me.year}
+              data={board}
+              open={selectDetail}
+              vote={me.closed || me.restricted ? undefined : () => go('Vote')}
+              initial={initial.current?.people}
+            />
           ) : page === 'Stats' ? (
             <Stats data={board} open={selectDetail} paused={offline || !!error || me.closed} />
           ) : (

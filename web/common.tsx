@@ -13,7 +13,7 @@ export type Profile = {
   originals: boolean
   id: string
   alias: string
-  credits: boolean
+  credits: number
   admin: boolean
   reader: boolean
   publisher?: { expires: number | null }
@@ -266,10 +266,11 @@ export function PrivacyNote() {
         You can change your username in Account.
       </p>
       <p>
-        After {config.unlock} choices, voters can see names, votes and plate ratings. Contributor credit is
-        optional. The uploader’s avatar appears after you vote. Original group members can see full photos and
-        uploaded avatars. Other voters see redacted photos and illustrated avatars beside other people’s
-        names. Messages reactions appear without names.
+        After {config.unlock} choices, voters can see names, votes and plate ratings. Original group members
+        can see who added each plate and the stats on People. Other voters see that only for people who allow
+        it. You can change this or hide your plates in Account. The uploader’s avatar appears after you vote.
+        Original group members can see full photos and uploaded avatars. Other voters see redacted photos and
+        illustrated avatars beside other people’s names. Messages reactions appear without names.
       </p>
       <p>
         Each number has one history. We review unusual voting speeds, patterns and rating shifts. A keyed
