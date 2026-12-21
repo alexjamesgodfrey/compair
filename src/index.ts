@@ -35,6 +35,7 @@ const files: Record<string, StaticFile> =
   typeof __STATIC_MANIFEST__ === 'undefined' ? {} : __STATIC_MANIFEST__
 function protect(response: Response, env: Env, isPrivate = true) {
   const h = response.headers
+  if (env.ORIGIN.startsWith('https://')) h.set('Strict-Transport-Security', 'max-age=31536000')
   h.set('X-Content-Type-Options', 'nosniff')
   h.set('Referrer-Policy', 'no-referrer')
   h.set('X-Frame-Options', 'DENY')
@@ -422,6 +423,20 @@ export async function api(
 export async function serve(req: Request, env: Env, ctx: ExecutionContext, auth = verify) {
   try {
     const url = new URL(req.url)
+    if (url.protocol === 'http:' && env.ORIGIN.startsWith('https://')) {
+      // Upgrade navigation before the browser can collect a phone number.
+      // Never replay a submission from a tab that was already open over HTTP.
+      if (req.method === 'GET' || req.method === 'HEAD') {
+        const secure = new URL(env.ORIGIN)
+        secure.pathname = url.pathname
+        secure.search = url.search
+        return Response.redirect(secure.href, 308)
+      }
+      return Response.json(
+        { error: 'Open ' + env.ORIGIN + '/ to continue securely.' },
+        { status: 403, headers: { 'Cache-Control': 'private, no-store' } }
+      )
+    }
     if (url.pathname.startsWith('/api/')) return protect(await api(req, env, ctx, auth), env)
     requireThat(['GET', 'HEAD'].includes(req.method), 405)
     const p = url.pathname === '/' ? '/index.html' : url.pathname

@@ -25,6 +25,30 @@ const mf = new Miniflare(
   })
 )
 try {
+  const http = 'http://' + cfg.domain
+  for (const [method, from, path] of [
+    ['GET', http, '/'],
+    ['HEAD', http, '/?from=chat&start=1'],
+    ['GET', http, '/index.html?next=%2Fvote'],
+    ['GET', 'http://untrusted.test', '//outside.test/path'],
+  ]) {
+    const r = await mf.dispatchFetch(from + path, { method, redirect: 'manual' })
+    assert.equal(r.status, 308)
+    assert.equal(r.headers.get('Location'), site + path)
+    assert.equal(await r.text(), '')
+  }
+  for (const path of ['/api/phone', '/api/resume', '/api/vote']) {
+    const r = await mf.dispatchFetch(http + path, {
+      method: 'POST',
+      redirect: 'manual',
+      headers: { origin: http, 'Content-Type': 'application/json' },
+      body: '{}',
+    })
+    assert.equal(r.status, 403)
+    assert.equal(r.headers.get('Location'), null)
+    assert.equal(r.headers.get('Cache-Control'), 'private, no-store')
+    assert.deepEqual(await r.json(), { error: 'Open ' + site + '/ to continue securely.' })
+  }
   const dist = staticFiles('dist'),
     bucket = await mf.getR2Bucket('MEDIA')
   const manifest = JSON.parse(fs.readFileSync('.build/manifest.json', 'utf8'))
@@ -41,6 +65,7 @@ try {
     assert.equal(r.status, 200, path)
     assert.equal(hash(await r.arrayBuffer()), hash(file.body))
     assert.equal(r.headers.get('Content-Type'), file.type)
+    assert.equal(r.headers.get('Strict-Transport-Security'), 'max-age=31536000')
     assert.equal(r.headers.get('X-Robots-Tag'), 'noindex, nofollow, noarchive')
     assert(r.headers.get('Content-Security-Policy').includes('https://' + cfg.clerk.domain))
   }

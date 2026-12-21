@@ -6,6 +6,7 @@ import { restoreArchive } from '../scripts/restore.ts'
 import { readFileSync, readdirSync } from 'node:fs'
 import { randomUUID, createHmac, createHash, randomBytes } from 'node:crypto'
 import { preparePhoto } from '../scripts/plates.ts'
+import { canonical } from '../src/core.ts'
 import assert from 'node:assert/strict'
 const { outputFiles } = await build({
   stdin: {
@@ -79,6 +80,7 @@ try {
     )
     .run()
   const users = Array.from({ length: 9 }, (_, i) => ({ id: randomUUID(), phone: '+1202555010' + i }))
+  users[4].phone = canonical('(403) 555-0104')
   const ids = Array.from({ length: 195 }, () => randomUUID())
   const q = (s, ...p) => db.prepare(s).bind(...p)
   let seed = []
@@ -128,6 +130,20 @@ try {
   const cron = async () => assert.equal(await (await mf.dispatchFetch(origin + '/run-schedule')).text(), 'ok')
   await call('me', null, null, 401)
   assert.equal((await call('info', null)).open, false)
+  const insecure = origin.replace('https:', 'http:')
+  const entry = await mf.dispatchFetch(insecure + '/', { redirect: 'manual' })
+  assert.equal(entry.headers.get('Location'), origin + '/')
+  const stale = await mf.dispatchFetch(insecure + '/api/phone', {
+    method: 'POST',
+    redirect: 'manual',
+    headers: { origin: insecure, 'content-type': 'application/json' },
+    body: JSON.stringify({ phone: users[4].phone }),
+  })
+  assert.equal(stale.status, 403)
+  assert.equal(await db.prepare('SELECT count(*) n FROM limits').first('n'), 0)
+  assert.equal((await call('phone', null, { phone: '403 555 0104' })).ok, true)
+  assert.equal((await call('phone', null, { phone: users[4].phone })).ok, true)
+  await call('phone', null, { phone: '403 555 0199' }, 403)
   await cron()
   assert.equal(await db.prepare('SELECT count(*) n FROM snapshots').first('n'), 1)
   await call('board', 0, null, 403)
