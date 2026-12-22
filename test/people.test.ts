@@ -4,7 +4,17 @@ import { randomUUID } from 'node:crypto'
 import { setup } from './harness.ts'
 import config from '../config/competition.ts'
 import { anchor, garage } from '../src/garage.ts'
-import { awards, chase, duel, lenses, movement, racers, series, standings } from '../web/garages.ts'
+import {
+  awards,
+  chase,
+  duel,
+  lenses,
+  movement,
+  percentiles,
+  racers,
+  series,
+  standings,
+} from '../web/garages.ts'
 
 async function contest(voters = [0, 1, 2]) {
   const h = setup(undefined, 34)
@@ -140,4 +150,63 @@ test('a series uses an odd number of seeds and stops at the clinching win', () =
   assert.equal(series(even, () => i++ % 2).length, 5)
   assert(duel(racer(7, 2), racer(7, 0)).chance > 0.8)
   assert.equal(duel(racer(1, 0), racer(4, 0)).games, 1)
+})
+
+test('Plate GOAT balances quality, output, aces and the three Thumbs measures', () => {
+  const person = (alias: string, reactions: number[]) =>
+    ({
+      alias,
+      plates: reactions.map((n, i) => ({ id: alias + '-' + i, reactions: n })),
+    }) as any
+  const a = person('Alpha', [4, 4, 4, 4, 4])
+  const b = person('Bravo', Array(10).fill(3))
+  const hidden = person('Private', [])
+  const cards = Object.fromEntries([...a.plates, ...b.plates].map((p: any) => [p.id, { region: 'DEMO' }]))
+  const scores = [a, b].flatMap((p, i) =>
+    p.plates.map(({ id }: any) => ({ id, games: 4, wins: 2, draws: 0, score: i ? 1500 : 1600 }))
+  )
+  const [alpha, bravo, privatePerson] = racers([a, b, hidden], { cards, scores } as any)
+  assert.deepEqual(
+    [alpha.reactions, alpha.thumbRate, alpha.thumbHits, alpha.thumbscore, alpha.goat],
+    [20, 4, 20, 75, 75]
+  )
+  assert.deepEqual(
+    [bravo.reactions, bravo.thumbRate, bravo.thumbHits, bravo.thumbscore, bravo.goat],
+    [30, 3, 15, 25, 25]
+  )
+  assert.deepEqual(
+    [privatePerson.thumbRate, privatePerson.thumbHits, privatePerson.thumbscore, privatePerson.goat],
+    [null, null, null, null]
+  )
+  const noVotes = racers([a, b], { cards, scores: [] } as any)
+  assert.deepEqual(
+    noVotes.map((r) => r.goat),
+    [null, null]
+  )
+  assert.deepEqual(
+    noVotes.map((r) => r.thumbscore),
+    [75, 25]
+  )
+  const singleton = racers([a], { cards, scores } as any)[0]
+  assert.equal(singleton.thumbscore, 50)
+  assert.equal(singleton.goat, 50)
+})
+
+test('percentiles share midranks, ignore missing values and are independent of input order', () => {
+  const list = [0, 10, 10, 20, null].map((rating, index) => ({ index, rating }) as any)
+  const actual = percentiles(list, (r) => r.rating)
+  assert.deepEqual(
+    [...actual],
+    [
+      [0, 0],
+      [1, 50],
+      [2, 50],
+      [3, 100],
+    ]
+  )
+  assert.deepEqual(
+    percentiles(list.slice().reverse(), (r) => r.rating),
+    actual
+  )
+  assert.deepEqual([...percentiles(list, () => 0).values()], [50, 50, 50, 50, 50])
 })

@@ -36,6 +36,24 @@ for (const engine of [chromium, webkit]) {
     await page.locator('.lane').first().waitFor()
     const { people } = await call('people')
     assert.equal(await page.locator('.lane').count(), people.length)
+    assert.equal(await btn('Plate GOAT').getAttribute('aria-pressed'), 'true')
+    assert.match(await page.locator('.lane > strong').first().innerText(), /^\d+(\.\d)?$/)
+    await btn('Thumbs').click()
+    assert.equal(await btn('Thumbscore').getAttribute('aria-pressed'), 'true')
+    for (const mode of ['Total', 'Rate', 'Hits', 'Thumbscore']) {
+      await btn(mode).click()
+      assert.equal(await btn(mode).getAttribute('aria-pressed'), 'true')
+      assert.equal(await btn('Thumbs').getAttribute('aria-pressed'), 'true')
+      assert.equal(await page.locator('.lane').count(), people.length)
+    }
+    await btn('Total').click()
+    await page.reload()
+    await btn('Total').waitFor()
+    assert.equal(await btn('Total').getAttribute('aria-pressed'), 'true')
+    for (const lens of ['Garage', 'Best plate', 'Aces', 'Output', 'Taste']) {
+      await btn(lens).click()
+      assert.equal(await btn(lens).getAttribute('aria-pressed'), 'true')
+    }
     await btn('Votes').click()
     const most = Math.max(...people.map((p) => p.votes))
     assert.equal(await page.locator('.lane > strong').first().innerText(), String(most))

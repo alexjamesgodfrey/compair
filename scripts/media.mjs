@@ -153,7 +153,7 @@ try {
   await wait(1200)
   await clip(member.page, 'people', async () => {
     await wait(700)
-    for (const lens of ['Best plate', 'Votes', 'Garage rating']) {
+    for (const lens of ['Best plate', 'Votes', 'Garage', 'Thumbs', 'Plate GOAT']) {
       await member.click(lens)
       await wait(1250)
     }

@@ -74,6 +74,10 @@ The [voting guard](../migrations/0007.sql) applies the deadline during writes. A
 
 A garage is every plate one person entered. Its rating is the average of its rated plates, weighted by the votes on each plate, together with 40 imaginary votes at the 1500 base. That is about ten typical plates. It keeps a couple of lucky uploads from outranking a deep collection. Best five averages the top five plates and counts an empty spot as 1500.
 
+Plate GOAT combines four contributor metrics: Garage rating (35%), Output (20%, plate count), Aces (25%, the existing best five average) and Thumbs (20%, Thumbscore). Garage, Output and Aces are converted to 0–100 percentiles among visible contributors with rated plates. Equal values share the midpoint of their positions; a single eligible contributor or an entirely tied metric receives 50.
+
+Thumbs has four views: Total (all reactions), Rate (reactions per plate), Hits (reactions on the five most-reacted-to plates, empty slots zero), and Thumbscore. Thumbscore combines their tie-aware percentiles among visible contributors with at least one plate: 25% Total, 25% Rate and 50% Hits. Plate GOAT uses that composite directly, without re-ranking it. People without a rated plate are not ranked in Plate GOAT, and people without visible plate credit have no contributor score. This is a separate contributor leaderboard; neither reactions nor Plate GOAT alter individual plate Elo or voting eligibility.
+
 Taste compares each voter with a refit that excludes all of their choices, the same measure Activity uses. It needs ten comparable votes. Fans and rivals need three matchups. Matchups between two plates in one garage are left out of both. The arrows compare garage ratings with the last snapshot at least a day old.
 
 The head-to-head percentage averages the model’s win chance over every pairing of the two garages. The series is a browser simulation that uses those chances. It never records a vote.
