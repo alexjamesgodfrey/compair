@@ -9,7 +9,7 @@ import sharp from 'sharp'
 
 const port = 5189,
   origin = 'http://127.0.0.1:' + port,
-  out = 'docs/media'
+  out = 'docs/images'
 const temp = fs.mkdtempSync(join(os.tmpdir(), 'compair-media-'))
 const server = spawn(process.execPath, ['scripts/demo.mjs'], {
   env: { ...process.env, PORT: String(port) },

@@ -97,6 +97,9 @@ for (const engine of [chromium, webkit]) {
     await ready()
     const pair = await page.evaluate(() => history.state.compair.pair)
     await page.reload()
+    // Leave room for a long session within the usual 5 MB tab limit.
+    const size = await page.evaluate(() => sessionStorage.getItem('compair-demo')?.length)
+    assert(size > 0 && size < 2_500_000, 'Saved demo is ' + size)
     await ready()
     assert.equal(await page.evaluate(() => history.state.compair.pair), pair)
     await page.getByText(/9 more choices/).waitFor()

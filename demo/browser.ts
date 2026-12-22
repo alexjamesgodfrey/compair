@@ -212,6 +212,14 @@ async function start() {
         idem: crypto.randomUUID(),
       })
     }
+  // Each vote keeps a full copy of the standings. A tab can only save about
+  // 5 MB, so the sample keeps the current copy and the compact rating history.
+  if (!saved) {
+    const [[guard]] = db.exec("SELECT sql FROM sqlite_master WHERE name='fixed_snapshots'")[0].values
+    db.run(`DROP TRIGGER fixed_snapshots;
+      UPDATE snapshots SET scores='[]' WHERE id NOT IN (SELECT current_snapshot FROM seasons WHERE current_snapshot IS NOT NULL);
+      ${guard}; VACUUM`)
+  }
   window.addEventListener('pagehide', () => {
     if (!history.state?.compair?.scope) return
     try {

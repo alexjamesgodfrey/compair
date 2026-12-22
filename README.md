@@ -14,7 +14,7 @@ The open-source app that runs [plates.askachatbotbro.com](https://plates.askacha
 
 [Live demo](https://compair-staging.alexjamesgodfrey.workers.dev/) · [Run it locally](#run-it-locally) · [Host your own](docs/setup.md) · [How ratings work](docs/ranking.md) · [Contribute](CONTRIBUTING.md)
 
-<img src="docs/media/vote.webp" width="820" alt="Voting between two illustrated license plates. Each choice shows both new ratings.">
+<img src="docs/images/vote.webp" width="820" alt="Voting between two illustrated license plates. Each choice shows both new ratings.">
 
 </div>
 
@@ -26,19 +26,19 @@ Compair turns a pile of photos into a proper competition. People pick a favorite
 
 **People** ranks everyone by the plates they found. Switch the stat and the whole field races to its new order. Open anyone’s profile, or run a best-of-seven between two garages.
 
-<img src="docs/media/people.webp" width="820" alt="The People page. Avatars race to new positions, a profile opens and a head-to-head series plays out.">
+<img src="docs/images/people.webp" width="820" alt="The People page. Avatars race to new positions, a profile opens and a head-to-head series plays out.">
 
 | Rankings | Stats | Trophies |
 | :---: | :---: | :---: |
-| <img src="docs/media/rankings.webp" alt="Rankings with a podium and top ten table"> | <img src="docs/media/stats.webp" alt="Stats with an interactive Elo distribution"> | <img src="docs/media/trophies.webp" alt="Trophy case with twelve awards"> |
+| <img src="docs/images/rankings.webp" alt="Rankings with a podium and top ten table"> | <img src="docs/images/stats.webp" alt="Stats with an interactive Elo distribution"> | <img src="docs/images/trophies.webp" alt="Trophy case with twelve awards"> |
 
 Made for the phone it will be opened on.
 
 <p align="center">
-  <img src="docs/media/phone-vote.webp" width="23%" alt="Voting on a phone">
-  <img src="docs/media/phone-rankings.webp" width="23%" alt="Rankings on a phone">
-  <img src="docs/media/phone-people.webp" width="23%" alt="People on a phone">
-  <img src="docs/media/phone-stats.webp" width="23%" alt="Stats on a phone">
+  <img src="docs/images/phone-vote.webp" width="23%" alt="Voting on a phone">
+  <img src="docs/images/phone-rankings.webp" width="23%" alt="Rankings on a phone">
+  <img src="docs/images/phone-people.webp" width="23%" alt="People on a phone">
+  <img src="docs/images/phone-stats.webp" width="23%" alt="Stats on a phone">
 </p>
 
 ## Features
