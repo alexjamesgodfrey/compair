@@ -34,6 +34,10 @@ git push -u origin HEAD
 
 Use `git add path/to/file` for any new file before the audit. Open a pull request from the branch to `alexjamesgodfrey/compair:main`. Include how to reproduce the change in the demo. For the next change, use `git fetch origin` and `git switch -c feature/next-change origin/main`. Fork users should use `upstream` for both commands.
 
+To test sign-in or several voters at once, run `npm run dev:server` and open <http://localhost:4187>. Use (202) 555-0101 through 0116 with the code 424242. The server keeps everything in memory.
+
+If a change alters a screen shown in the README, run `npm run media` to record the clips and screenshots again. Look through every image, then update its SHA-256 in [asset-hashes.json](config/asset-hashes.json).
+
 ## Merge and release
 
 Any collaborator can squash-merge once all four Verify jobs have passed and discussions are resolved. No approval is required. Ask for a review when a change touches sign-in, permissions, private data or the release workflow. Merge updates from main into your branch to keep it current. Use a new branch for the next change. The shared repository protects branch history and published tags.

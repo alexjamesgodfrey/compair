@@ -8,6 +8,8 @@
     "brand": "node scripts/brand.mjs",
     "check": "tsc --noEmit",
     "dev": "node scripts/demo.mjs",
+    "dev:server": "vite build --mode integration --outDir .cache/integration --emptyOutDir --logLevel error && node test/local.ts",
+    "media": "node scripts/media.mjs",
     "build:demo": "vite build --mode demo --outDir .build/demo",
     "test:worker": "node test/worker.mjs",
     "benchmark": "node --experimental-strip-types scripts/benchmark.mjs",

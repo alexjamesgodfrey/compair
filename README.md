@@ -1,76 +1,130 @@
+<div align="center">
+
+<img src="public/icon-192.png" width="88" alt="">
+
 # Compair
 
-Run a private photo competition. Each voter picks a favorite from two entries. Compair refits the standings after each choice and briefly shows both ratings and their signed changes.
+**Settle any “which one is better?” with your group chat.**<br>
+The open-source app that runs [plates.askachatbotbro.com](https://plates.askachatbotbro.com).
 
-[Try the fictional contest](https://compair-staging.alexjamesgodfrey.workers.dev/) · [Add plates](docs/adding-plates.md) · [Contribute](CONTRIBUTING.md) · [Host a contest](docs/setup.md) · [See how ratings work](docs/ranking.md)
+[![Verify](https://github.com/alexjamesgodfrey/compair/actions/workflows/verify.yml/badge.svg?branch=main)](https://github.com/alexjamesgodfrey/compair/actions/workflows/verify.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-132f50.svg)](LICENSE)
+[![Node 24.13+](https://img.shields.io/badge/node-24.13%2B-12835b.svg)](package.json)
+[![Runs on Cloudflare Workers](https://img.shields.io/badge/runs%20on-Cloudflare%20Workers-bf381d.svg)](docs/deployment.md)
+
+[Live demo](https://compair-staging.alexjamesgodfrey.workers.dev/) · [Run it locally](#run-it-locally) · [Host your own](docs/setup.md) · [How ratings work](docs/ranking.md) · [Contribute](CONTRIBUTING.md)
+
+<img src="docs/media/vote.webp" width="820" alt="Voting between two illustrated license plates. Each choice shows both new ratings.">
+
+</div>
+
+Compair turns a pile of photos into a proper competition. People pick a favorite from two at a time, and every vote refits an Elo-style rating for the whole field. It started as a way for one group chat to crown the best license plate of the year.
+
+> Everything pictured here is the fictional demo contest. The real group’s photos, names and votes are private and are not in this repository.
+
+## See it work
+
+**People** ranks everyone by the plates they found. Switch the stat and the whole field races to its new order. Open anyone’s profile, or run a best-of-seven between two garages.
+
+<img src="docs/media/people.webp" width="820" alt="The People page. Avatars race to new positions, a profile opens and a head-to-head series plays out.">
+
+| Rankings | Stats | Trophies |
+| :---: | :---: | :---: |
+| <img src="docs/media/rankings.webp" alt="Rankings with a podium and top ten table"> | <img src="docs/media/stats.webp" alt="Stats with an interactive Elo distribution"> | <img src="docs/media/trophies.webp" alt="Trophy case with twelve awards"> |
+
+Made for the phone it will be opened on.
+
+<p align="center">
+  <img src="docs/media/phone-vote.webp" width="23%" alt="Voting on a phone">
+  <img src="docs/media/phone-rankings.webp" width="23%" alt="Rankings on a phone">
+  <img src="docs/media/phone-people.webp" width="23%" alt="People on a phone">
+  <img src="docs/media/phone-stats.webp" width="23%" alt="Stats on a phone">
+</p>
+
+## Features
+
+- **Quick voting.** Tap a card or use the arrow keys. `D` draws and `U` undoes. The next pairs load ahead of time.
+- **Ratings you can check.** A regularized Bradley–Terry fit on the Elo scale, with uncertainty, ties and the history behind every score.
+- **Fair matchups.** The picker favors close calls and plates with fewer votes, and rotates who posted them.
+- **Results you earn.** Standings unlock after ten votes. You choose the number.
+- **Private by default.** Members sign in with an invited phone number. Guests see redacted photos.
+- **An honest ledger.** Votes are append-only. Organizers can exclude or restore a voter with a recorded reason.
+- **Backups that get tested.** The three newest encrypted copies are kept, with an offline restore command.
 
 ## Run it locally
 
-Use Node 24.13 or newer and npm.
+You need [Git](https://git-scm.com) and [Node.js 24.13 or newer](https://nodejs.org). No accounts, keys or cloud services.
 
 ```sh
 git clone https://github.com/alexjamesgodfrey/compair.git
 cd compair
-npm install
+npm ci
 npm run dev
 ```
 
-Open <http://127.0.0.1:5173>. Choose **Start voting**, **Explore rankings** or **Try admin**. The demo has 72 illustrated plates, fictional members, example reactions, votes, history and admin tools. It uses SQLite in the browser and makes no authentication or API requests. Reload to resume in the same tab. Sign out to reset the demo. No accounts or local exports are needed.
+Open <http://127.0.0.1:5173> and choose **Start voting**, **Explore rankings** or **Try admin**. Refresh after an edit to see it.
 
-## Add photos to a running contest
+There are three ways to run it:
 
-Authorized publishers can use the [photo guide](docs/adding-plates.md) or ask a local coding assistant to follow [AGENTS.md](AGENTS.md). Run `npm run plates:connect` from a trusted clone, then pair your computer in **Account → Plate uploads**. You can also review and publish one prepared file directly in Account. Photos stay out of git. No code deployment or cloud credentials are needed.
+| | Command | What you get |
+| --- | --- | --- |
+| **Demo** | `npm run dev` | The whole app in one browser tab, with 72 illustrated plates, eight fictional members and their votes. Sign out to reset. |
+| **Local server** | `npm run dev:server` | The real server code with an in-memory database at <http://localhost:4187>. Sign in as several people at once, in separate windows. Restart to reset. |
+| **Docker** | See below | The demo, without installing Node. |
 
-The production Worker keeps the three most recent verified encrypted database backups in private R2. See [recovery](docs/recovery.md) for the schedule and offline restore checks.
+For the local server, sign in with any number from `(202) 555-0101` to `(202) 555-0116` and the code `424242`. No text is sent.
 
-## What voters see
+```sh
+docker build -t compair https://github.com/alexjamesgodfrey/compair.git
+docker run --rm -p 127.0.0.1:5173:5173 compair
+```
 
-- Each choice shows the entire photo and a plate close-up together. Tap either card or press the matching arrow key. Draw (D) counts as a tie. Undo (U) brings back the previous pair in its original order.
-- A signed-in refresh restores the current screen and any unexpired ballot. Anonymous reactions come from the displayed shot. The uploader avatars appear together with the new ratings after a vote or draw is saved. Reduced motion shows the final values immediately.
-- The browser prepares up to three pairs ahead, including both photos and close-ups for original members. After each round, keep voting or open the standings.
-- Everyone can vote on their own plates. These votes count equally. The picker balances exposure across plates, rotates contributors and avoids showing the same plate again in the next two matchups when possible.
-- The first ten active choices unlock Rankings, Stats, Activity and individual score histories. Undoing the tenth relocks them. The threshold is configurable.
-- Drag across the live Elo distribution to inspect a plate, use the arrows to step through ties or select a standard deviation band to see how many plates fall inside it.
-- The board shows coverage, provisional results, ties and score uncertainty. Voters can inspect opponents, member choices and their own agreement with the group. People compares everyone’s plates and voting. By default it names a contributor only to the original group. Each member can open that up or hide it in Account.
-- In Account, edit your username, shuffle the random racing helmet or upload a photo. Avatars accompany names in contributor standings, activity, vote histories and admin tools. Only the uploader and original group see a profile photo. Other voters see illustrations and redacted scenes.
-- The organizer can invite people, open enrollment, preview corrections, restore excluded votes, inspect revisions and download a ranked sequence.
+To run a real contest with your own photos and sign-in, follow [Hosting a season](docs/setup.md). It uses Cloudflare Workers, D1 and R2, with Clerk for phone verification.
 
-Compair uses a regularized Bradley–Terry model on the Elo scale. Every displayed vote change compares the complete fit immediately before that event with the complete fit immediately after it. The [ranking notes](docs/ranking.md) describe the algorithm and its limitations.
+## How it works
 
-## Project layout
+```mermaid
+flowchart LR
+  A[React app] -->|vote| B[Cloudflare Worker]
+  C[Clerk] -->|verified phone| B
+  B --> D[(D1 ledger)]
+  B --> E[(Private R2<br>photos and backups)]
+  D -->|refit every vote| F[Ratings]
+  F --> A
+```
 
-| Path | Purpose |
+The demo runs this same Worker code in the browser, with SQLite in place of D1.
+
+| Folder | What’s inside |
 | --- | --- |
-| [config](config) | Competition copy, dates, branding, access threshold and rating settings |
-| [web](web) | React screens, sign-in, voting, results and administration |
-| [src](src) | Cloudflare Worker, authentication, ledger, model, history and backup |
-| [migrations](migrations) | D1 tables, views, indexes and transactional guards |
-| [demo](demo) | Fictional artwork and in-browser contest |
-| [infra](infra) | Alchemy resources, adoption, protected plans and release transport |
-| [test](test) | SQLite, workerd, browser and recovery tests |
-| [scripts](scripts) | Branding, builds, demo, import, restore, compilation and simulation |
+| [`web`](web) | React interface |
+| [`src`](src) | Worker, sign-in checks, ledger, rating model and backups |
+| [`config`](config) | Contest name, dates, colors and rules |
+| [`demo`](demo) | Fictional artwork and in-browser contest |
+| [`migrations`](migrations) | Database tables and guards |
+| [`infra`](infra) | Deployment plans and release checks |
+| [`scripts`](scripts), [`test`](test) | Tooling, and the unit, server, browser and recovery tests |
+
+### Is this really what runs the live site?
+
+Yes. Production deploys only from tested commits on `main` in this repository. A few things stay out of it: the group’s photos, votes and phone numbers, the secret keys, and the photo collage behind the live sign-in page. A clone uses illustrated plates in its place.
 
 ## Make it yours
 
-Edit [competition.json](config/competition.json). Use `npm run brand` to regenerate the illustrated plate, wordmark and social card. The example uses the Plates brand. Supply your own icon with `COMPAIR_ICON=path/to/icon.png npm run brand`. Review the [rights notice](NOTICE.md) before redistributing artwork.
+Change the title, dates, colors and rules in [`competition.json`](config/competition.json), then run `npm run brand` to redraw the plate, wordmark and social card. Replace the icon before you publish your own version. It is Apple artwork and the MIT license doesn’t cover it. See [NOTICE](NOTICE.md).
 
-The public infrastructure file intentionally includes this installation’s nonsecret service names, domains, public Clerk key and resource IDs. Use your own settings for a fork. Running the demo never connects to those resources. The [deployment guide](docs/deployment.md) covers protected releases and adoption of existing resources.
+## Contributing
 
-## Tests
+Bug fixes, ideas and new kinds of contests are welcome. Start with [CONTRIBUTING](CONTRIBUTING.md), or [open an issue](https://github.com/alexjamesgodfrey/compair/issues/new/choose). Please report security problems [privately](SECURITY.md).
 
 ```sh
-npm run build
-npm test
-npm run test:worker
-npm run test:release
-npm run build:staging
-npm run test:staging
-npm ci --prefix infra
-npm run check:infra
+npm run check && npm test          # types and unit tests
 npx playwright install chromium webkit
-npm run test:ui
+npm run test:ui                    # full browser suite
 ```
 
-The browser suite checks small phones, a folded and open Duo, tablets, landscape, desktop, keyboard operation, motion preferences, errors, accessibility, voting and admin corrections. All tests run locally with generated data. See [CONTRIBUTING.md](CONTRIBUTING.md) for the complete checks.
+More guides: [Add photos to a contest](docs/adding-plates.md) · [Deploy](docs/deployment.md) · [Back up and restore](docs/recovery.md) · [Benchmarks](docs/benchmark.md)
 
-Original software is [MIT licensed](LICENSE). See [NOTICE.md](NOTICE.md) for third-party materials and branding.
+## License
+
+[MIT](LICENSE). Third-party fonts, icons and artwork are listed in [NOTICE](NOTICE.md).

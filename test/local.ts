@@ -97,4 +97,9 @@ createServer(async (req, res) => {
     res.writeHead(404)
     res.end()
   }
-}).listen(4187, '127.0.0.1', () => console.log('Test fixture ready'))
+}).listen(4187, '127.0.0.1', () =>
+  console.log(
+    'Test fixture ready\nCompair with a local server at http://localhost:4187\n' +
+      'Sign in with (202) 555-0101 through 0116 and code 424242. Members 01 to 03 have unlocked results.'
+  )
+)

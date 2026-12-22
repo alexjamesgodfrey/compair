@@ -1,0 +1,15 @@
+*
+!config
+!demo
+!docs
+!infra/deployment.json
+!migrations
+!public
+!scripts
+!src
+!web
+!index.html
+!package.json
+!package-lock.json
+!tsconfig.json
+!vite.config.ts

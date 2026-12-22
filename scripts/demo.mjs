@@ -47,4 +47,6 @@ createServer(async (req, res) => {
     console.error(e.message)
     res.writeHead(500, demoHeaders).end('Unable to build the demo. Check the terminal.')
   }
-}).listen(port, '127.0.0.1', () => console.log('Compair sample contest at http://127.0.0.1:' + port))
+}).listen(port, process.env.HOST || '127.0.0.1', () =>
+  console.log('Compair sample contest at http://127.0.0.1:' + port)
+)

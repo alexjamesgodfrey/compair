@@ -169,9 +169,23 @@ async function start() {
     await Promise.all(jobs)
     return response
   }
-  const seed = Math.max(12, config.unlock) * 3
+  // A believable season. Members vote in turn, with a shared sense of which
+  // plates are good and some personal taste. Oriole has not voted yet, so
+  // Start voting shows the first round.
+  const casts = [18, 34, 27, 38, 0, 22, 30, 16].map((n) => Math.max(n, n && config.unlock))
+  const turns = casts
+    .flatMap((n, who) => Array.from({ length: n }, (_, k) => ({ who, at: (k + 0.5) / n })))
+    .sort((a, b) => a.at - b.at || a.who - b.who)
+  const noise = (n: number) => {
+    const x = Math.sin(n * 12.9898) * 43758.5453
+    return x - Math.floor(x)
+  }
+  const appeal = (id: string, who: number) => {
+    const plate = Number(id.slice(-12))
+    return noise(plate) + 0.35 * noise(plate * 31 + who * 7)
+  }
   if (!saved)
-    for (let i = 0; i < seed + config.unlock; i++) {
+    for (const { who } of turns) {
       async function call(route: string, data: unknown) {
         const r = await invoke(
           new Request(location.origin + '/api/' + route, {
@@ -179,7 +193,7 @@ async function start() {
             headers: {
               Origin: location.origin,
               'Content-Type': 'application/json',
-              Authorization: 'Bearer ' + phone(i >= seed ? 0 : 1 + (i % 3)),
+              Authorization: 'Bearer ' + phone(who),
             },
             body: JSON.stringify(data),
           })
@@ -189,10 +203,12 @@ async function start() {
         return r.json() as any
       }
       const b = await call('ballot', {})
+      const [first, second] = b.entries.map((e: { id: string }) => appeal(e.id, who))
+      const draw = Math.abs(first - second) < 0.04
       await call('vote', {
-        kind: 'choice',
+        kind: draw ? 'draw' : 'choice',
         aid: b.id,
-        winner: b.entries[i % 2].id,
+        winner: draw ? undefined : b.entries[first > second ? 0 : 1].id,
         idem: crypto.randomUUID(),
       })
     }
