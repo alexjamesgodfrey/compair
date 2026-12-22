@@ -51,7 +51,7 @@ A PR runs [Verify](../.github/workflows/verify.yml) with read-only repository pe
 
 Create **staging** and **production** environments. Permit the `main` branch only, exclude tags and disable administrator bypass. Keep strict checks on main. Require all contributors to preserve branch history and published tags. A production Worker can use its database, private media and secrets, so give write access only to people you trust with all of it.
 
-Every collaborator can start a production release. GitHub limits manual dispatch to people with write access, and the [authorization check](../infra/authorize.ts) confirms that access again. The manual dispatch is the release approval. If you want a second person to approve each release, enable required reviewers on the environment. Keep both Worker credentials in their respective environments and give contributors no direct cloud credentials.
+The [Deploy](../.github/workflows/deploy.yml) workflow releases every tested commit on main to staging and then production. It holds no Cloudflare credential and only starts the protected Release workflow. It stops before production when a commit adds a database migration. To pause automatic releases, disable the Deploy workflow in Actions. Every collaborator can also start a production release. GitHub limits manual dispatch to people with write access, and the [authorization check](../infra/authorize.ts) confirms that access again. Merging to main is the release approval. If you want a second person to approve each release, enable required reviewers on the environment. Keep both Worker credentials in their respective environments and give contributors no direct cloud credentials.
 
 Set these values on each environment.
 

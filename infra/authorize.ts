@@ -20,6 +20,10 @@ export function productionActor(e: NodeJS.ProcessEnv) {
   )
 }
 
+// GitHub's own account starts releases for the Deploy workflow. Only a workflow
+// in this repository can act as it, and fork pull requests get a read-only token.
+export const automation = '41898282'
+
 // Match the immutable account ID. A login can be renamed and claimed again.
 export function requireWriter(access: { permission: string; id: number }, id: string | undefined) {
   valid(
@@ -71,17 +75,19 @@ if (import.meta.main) {
       e.GITHUB_OUTPUT,
     'Unexpected release target.'
   )
-  const access = execFileSync(
-    'gh',
-    [
-      'api',
-      'repos/' + repo + '/collaborators/' + encodeURIComponent(e.GITHUB_ACTOR!) + '/permission',
-      '--jq',
-      '{permission,id:.user.id}',
-    ],
-    { encoding: 'utf8' }
-  )
-  requireWriter(JSON.parse(access), e.GITHUB_ACTOR_ID)
+  if (e.GITHUB_ACTOR_ID !== automation) {
+    const access = execFileSync(
+      'gh',
+      [
+        'api',
+        'repos/' + repo + '/collaborators/' + encodeURIComponent(e.GITHUB_ACTOR!) + '/permission',
+        '--jq',
+        '{permission,id:.user.id}',
+      ],
+      { encoding: 'utf8' }
+    )
+    requireWriter(JSON.parse(access), e.GITHUB_ACTOR_ID)
+  }
   const url =
     'repos/' +
     repo +
