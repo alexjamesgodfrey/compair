@@ -22,10 +22,14 @@ export type Racer = Person & {
   losses: number
   draws: number
   regions: number
+  thumbRate: number | null
+  thumbHits: number | null
+  thumbscore: number | null
+  goat: number | null
 }
 export function racers(people: People['people'], board: Pick<Board, 'scores' | 'cards'>): Racer[] {
   const scores = new Map(board.scores.map((s) => [s.id, s]))
-  return people.map((p, index) => {
+  const list = people.map((p, index): Racer => {
     const plates = p.plates.filter((x) => board.cards[x.id])
     const rated = plates
       .map((x) => scores.get(x.id)!)
@@ -33,20 +37,76 @@ export function racers(people: People['people'], board: Pick<Board, 'scores' | '
       .sort((a, b) => b.score - a.score || (a.id < b.id ? -1 : 1))
     const wins = sum(rated, (s) => s.wins),
       draws = sum(rated, (s) => s.draws)
+    const reactions = sum(plates, (x) => x.reactions)
     return {
       ...p,
       index,
       plates,
       rated,
       rating: rated.length ? garage(rated) : null,
-      reactions: sum(plates, (x) => x.reactions),
+      reactions,
+      thumbRate: plates.length ? reactions / plates.length : null,
+      thumbHits: plates.length
+        ? sum(
+            plates
+              .map((p) => p.reactions)
+              .sort((a, b) => b - a)
+              .slice(0, 5),
+            (n) => n
+          )
+        : null,
+      thumbscore: null,
+      goat: null,
       wins,
       draws,
       losses: sum(rated, (s) => s.games) - wins - draws,
       regions: new Set(plates.map((x) => board.cards[x.id].region).filter(Boolean)).size,
     }
   })
+  const total = percentiles(list, (r) => (r.plates.length ? r.reactions : null))
+  const rate = percentiles(list, (r) => r.thumbRate)
+  const hits = percentiles(list, (r) => r.thumbHits)
+  for (const r of list)
+    if (r.plates.length)
+      r.thumbscore = 0.25 * total.get(r.index)! + 0.25 * rate.get(r.index)! + 0.5 * hits.get(r.index)!
+
+  const ranked = list.filter((r) => r.rating !== null)
+  const quality = percentiles(ranked, (r) => r.rating)
+  const output = percentiles(ranked, (r) => r.plates.length)
+  const aces = percentiles(ranked, bestFive)
+  for (const r of ranked)
+    r.goat =
+      0.35 * quality.get(r.index)! +
+      0.2 * output.get(r.index)! +
+      0.25 * aces.get(r.index)! +
+      0.2 * r.thumbscore!
+  return list
 }
+
+// Inclusive, tie-aware midrank on a 0–100 scale. Equal scores receive the
+// same midpoint, including the singleton or all-tied case (50).
+export function percentiles(list: Racer[], value: (r: Racer) => number | null) {
+  const rows = list
+    .flatMap((r) => {
+      const n = value(r)
+      return n === null ? [] : [{ index: r.index, value: n }]
+    })
+    .sort((a, b) => a.value - b.value)
+  const result = new Map<number, number>()
+  for (let i = 0; i < rows.length;) {
+    let j = i + 1
+    while (j < rows.length && Math.abs(rows[j].value - rows[i].value) < 1e-8) j++
+    const percentile = rows.length === 1 ? 50 : (100 * (i + j - 1)) / (2 * (rows.length - 1))
+    for (let k = i; k < j; k++) result.set(rows[k].index, percentile)
+    i = j
+  }
+  return result
+}
+
+const bestFive = (r: Racer) =>
+  r.rated.length
+    ? (sum(r.rated.slice(0, 5), (s) => s.score) + base * Math.max(0, 5 - r.rated.length)) / 5
+    : null
 
 export type Lens = {
   id: string
@@ -54,6 +114,7 @@ export type Lens = {
   note: string
   // Counts start at zero. Ratings only make sense relative to each other.
   zero: boolean
+  maximum?: number
   value: (r: Racer) => number | null
   show: (n: number) => string
   gap: (n: number) => string
@@ -69,10 +130,23 @@ const count = (one: string, many: string) => ({
   show: whole,
   gap: (n: number) => whole(n) + ' ' + (n === 1 ? one : many),
 })
+const composite = {
+  zero: true,
+  maximum: 100,
+  show: (n: number) => n.toFixed(1),
+  gap: (n: number) => (n < 0.05 ? 'less than 0.1 point' : n.toFixed(1) + ' points'),
+}
 export const lenses: Lens[] = [
   {
+    id: 'goat',
+    name: 'Plate GOAT',
+    note: 'Garage 35% · Output 20% · Aces 25% · Thumbs 20%. Scores use relative percentiles, not raw totals; at least one rated plate is needed.',
+    value: (r) => r.goat,
+    ...composite,
+  },
+  {
     id: 'garage',
-    name: 'Garage rating',
+    name: 'Garage',
     note: 'The average Elo of all your plates, weighted by votes. Small garages start closer to 1,500.',
     value: (r) => r.rating,
     ...elo,
@@ -86,27 +160,47 @@ export const lenses: Lens[] = [
   },
   {
     id: 'five',
-    name: 'Best five',
+    name: 'Aces',
     note: 'The average of your top five plates. Empty spots count as 1,500.',
-    value: (r) =>
-      r.rated.length
-        ? (sum(r.rated.slice(0, 5), (s) => s.score) + base * Math.max(0, 5 - r.rated.length)) / 5
-        : null,
+    value: bestFive,
     ...elo,
   },
   {
     id: 'plates',
-    name: 'Plates',
+    name: 'Output',
     note: 'Plates spotted and entered this season.',
     value: (r) => r.plates.length || null,
     ...count('plate', 'plates'),
   },
   {
     id: 'reactions',
-    name: 'Reactions',
+    name: 'Total',
     note: 'Messages reactions across all of your plates.',
     value: (r) => (r.plates.length ? r.reactions : null),
     ...count('reaction', 'reactions'),
+  },
+  {
+    id: 'reaction-rate',
+    name: 'Rate',
+    note: 'Average Messages reactions per plate.',
+    value: (r) => r.thumbRate,
+    zero: true,
+    show: (n) => n.toFixed(2),
+    gap: (n) => n.toFixed(2) + ' reactions per plate',
+  },
+  {
+    id: 'reaction-hits',
+    name: 'Hits',
+    note: 'Total reactions on your five most-reacted-to plates. Empty spots count as zero.',
+    value: (r) => r.thumbHits,
+    ...count('reaction', 'reactions'),
+  },
+  {
+    id: 'thumbscore',
+    name: 'Thumbscore',
+    note: '25% Total · 25% Rate · 50% Hits, combined as percentiles. This supplies 20% of Plate GOAT.',
+    value: (r) => r.thumbscore,
+    ...composite,
   },
   {
     id: 'votes',
@@ -125,6 +219,12 @@ export const lenses: Lens[] = [
     gap: (n) => Math.max(1, Math.round(n * 100)) + (Math.round(n * 100) > 1 ? ' points' : ' point'),
   },
 ]
+
+export const thumbLenses = lenses.filter((l) =>
+  ['reactions', 'reaction-rate', 'reaction-hits', 'thumbscore'].includes(l.id)
+)
+export const garageLens = lenses.find((l) => l.id === 'garage')!
+export const thumbscoreLens = lenses.find((l) => l.id === 'thumbscore')!
 
 export type Place = { racer: Racer; value: number | null; rank: number }
 export function standings(list: Racer[], value: Lens['value']): Place[] {

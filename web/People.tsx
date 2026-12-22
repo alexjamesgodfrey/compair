@@ -14,6 +14,7 @@ import {
   chase,
   comparable,
   duel,
+  garageLens,
   lenses,
   movement,
   ordinal,
@@ -21,6 +22,8 @@ import {
   relations,
   series,
   standings,
+  thumbLenses,
+  thumbscoreLens,
 } from './garages.ts'
 import type { Award, Lens, Place, Racer } from './garages.ts'
 import './people.css'
@@ -93,7 +96,7 @@ function Paddock({
   vote?: () => void
 }) {
   const list = useMemo(() => racers(result.people, data), [result, data])
-  const [view, look] = useState(() => position().lens || 'garage')
+  const [view, look] = useState(() => position().lens || 'goat')
   const [selected, select] = useState(() => position().person || '')
   const lens = lenses.find((l) => l.id === view) || lenses[0]
   const rows = useMemo(() => standings(list, lens.value), [list, lens])
@@ -163,7 +166,7 @@ function Paddock({
               ? () => {
                   const other =
                     (me && me.index !== person.index && me.rated.length && me) ||
-                    standings(drivers, lenses[0].value).find((p) => p.racer.index !== person.index)!.racer
+                    standings(drivers, garageLens.value).find((p) => p.racer.index !== person.index)!.racer
                   challenge([person.key, other.key])
                   visit('')
                   requestAnimationFrame(() =>
@@ -200,7 +203,7 @@ function Race({
   const track = useRef<HTMLOListElement>(null)
   const last = useRef(new Map<string, { top: number; left: number }>())
   const values = rows.flatMap((r) => r.value ?? [])
-  const high = Math.max(...values, lens.zero ? 1e-9 : -Infinity),
+  const high = lens.maximum ?? Math.max(...values, lens.zero ? 1e-9 : -Infinity),
     low = lens.zero ? 0 : Math.min(...values)
   const at = (value: number | null) =>
     value === null ? 0 : high - low < 1e-9 ? 1 : (value - low) / (high - low)
@@ -227,12 +230,27 @@ function Race({
   return (
     <div className="race">
       <div className="lenses" role="group" aria-label="Rank people by">
-        {lenses.map((l) => (
-          <button key={l.id} aria-pressed={l.id === lens.id} onClick={() => change(l.id)}>
-            {l.name}
-          </button>
-        ))}
+        {lenses
+          .filter((l) => !thumbLenses.includes(l) || l === thumbscoreLens)
+          .map((l) => (
+            <button
+              key={l.id}
+              aria-pressed={l === thumbscoreLens ? thumbLenses.includes(lens) : l.id === lens.id}
+              onClick={() => change(l.id)}
+            >
+              {l === thumbscoreLens ? 'Thumbs' : l.name}
+            </button>
+          ))}
       </div>
+      {thumbLenses.includes(lens) && (
+        <div className="lenses thumbLenses" role="group" aria-label="Rank Thumbs by">
+          {thumbLenses.map((l) => (
+            <button key={l.id} aria-pressed={l.id === lens.id} onClick={() => change(l.id)}>
+              {l.name}
+            </button>
+          ))}
+        </div>
+      )}
       <p className="lensNote">
         {lens.note}
         {[...moved.values()].some(Boolean) && ' Arrows show places moved in the last day.'}
@@ -310,6 +328,7 @@ function target(lens: Lens, rows: Place[], racer: Racer) {
       return `${left} more comparable ${left === 1 ? 'vote' : 'votes'} to qualify`
     }
     if (lens.id === 'votes') return 'Your first vote gets you on the track'
+    if (thumbLenses.includes(lens)) return 'Add a plate to join this race'
     return racer.plates.length ? 'Your plates need their first votes' : 'Add a plate to join this race'
   }
   const next = chase(rows, racer)
@@ -418,7 +437,7 @@ function Duel({
   pictures,
   open,
 }: Shared & { drivers: Racer[]; pair: string[]; change: (keys: string[]) => void }) {
-  const order = standings(drivers, lenses[0].value).map((p) => p.racer)
+  const order = standings(drivers, garageLens.value).map((p) => p.racer)
   const me = order.findIndex((r) => r.self)
   const find = (key?: string) => drivers.find((r) => r.key === key)
   // Start with the viewer against the person right ahead of them.
@@ -558,7 +577,7 @@ function Profile({
   close: () => void
   compare?: () => void
 }) {
-  const order = useMemo(() => standings(list, lenses[0].value).map((p) => p.racer), [list])
+  const order = useMemo(() => standings(list, garageLens.value).map((p) => p.racer), [list])
   const at = order.findIndex((x) => x.index === r.index)
   const step = (n: number) => visit(order[(at + n + order.length) % order.length].key)
   const facts = lenses.map((lens) => {
@@ -566,6 +585,7 @@ function Profile({
     const mine = rows.find((p) => p.racer.index === r.index)!
     return { lens, ...mine, of: rows.filter((p) => p.rank).length }
   })
+  const garageFact = facts.find((f) => f.lens.id === 'garage')!
   const bond = relations(r, list)
   const ties = (
     [
@@ -583,7 +603,7 @@ function Profile({
           <div>
             {r.rating !== null ? (
               <p>
-                <strong>{ordinal(facts[0].rank)}</strong> of {facts[0].of} garages · {r.wins}–{r.losses}–
+                <strong>{ordinal(garageFact.rank)}</strong> of {garageFact.of} garages · {r.wins}–{r.losses}–
                 {r.draws} record
               </p>
             ) : (
@@ -606,7 +626,11 @@ function Profile({
             .filter((f) => r.shown || ['votes', 'taste'].includes(f.lens.id))
             .map(({ lens, value, rank, of }) => (
               <div key={lens.id}>
-                <dt>{lens.name}</dt>
+                <dt>
+                  {thumbLenses.includes(lens) && lens !== thumbscoreLens
+                    ? 'Thumbs · ' + lens.name
+                    : lens.name}
+                </dt>
                 <dd>{value === null ? '—' : lens.show(value)}</dd>
                 <dd className="sub">{rank ? ordinal(rank) + ' of ' + of : 'Not ranked'}</dd>
               </div>
