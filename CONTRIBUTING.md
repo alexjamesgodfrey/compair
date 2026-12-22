@@ -42,10 +42,15 @@ If a change alters a screen shown in the README, run `npm run media` to record t
 
 Any collaborator can squash-merge once all four Verify jobs have passed and discussions are resolved. No approval is required. Ask for a review when a change touches sign-in, permissions, private data or the release workflow. Merge updates from main into your branch to keep it current. Use a new branch for the next change. The shared repository protects branch history and published tags.
 
-1. Wait for Verify on the merged commit. Copy its full SHA from main.
-2. Open [Actions → Release](https://github.com/alexjamesgodfrey/compair/actions/workflows/release.yml). Select **Run workflow**, choose `main`, `staging` and `deploy`, and paste the SHA. Test the [synthetic staging site](https://compair-staging.alexjamesgodfrey.workers.dev/).
-3. Any collaborator can start a fresh **Release** run with `main`, `production`, the same SHA and `deploy`. An optional `plan` run is read-only. For a failed or interrupted deployment, check its status and live version before starting a new run. Reruns cannot deploy production.
-4. Check that the release finished successfully. Confirm the sign-in page works and the season is still in the intended enrollment mode. Keep private records and screenshots out of GitHub.
+**Merging puts your change on the live site.** After a merge, Verify runs on main again. The [Deploy](https://github.com/alexjamesgodfrey/compair/actions/workflows/deploy.yml) workflow then releases that commit to [staging](https://compair-staging.alexjamesgodfrey.workers.dev/) and, if that succeeds, to production. Follow it in Actions. If two merges land close together, the newest one is released.
+
+A change under `migrations/` stops after staging, because releases never change the database. The owner applies the migration, then releases by hand.
+
+To release by hand, or to retry after a failure:
+
+1. Open [Actions → Release](https://github.com/alexjamesgodfrey/compair/actions/workflows/release.yml) and select **Run workflow** on `main` with `staging`, `deploy` and the full SHA of the latest commit on main.
+2. When it succeeds, start a new run with `production` and the same SHA. An optional `plan` run is read-only. Check the live version before retrying a failed release. Reruns cannot deploy production.
+3. Confirm the sign-in page works and the season is still in the intended enrollment mode. Keep private records and screenshots out of GitHub.
 
 ## Review checklist
 

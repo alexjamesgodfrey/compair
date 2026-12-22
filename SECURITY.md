@@ -32,7 +32,7 @@ Only pair a computer you control, using a code generated on that computer. A pai
 
 ## Release safety
 
-Every collaborator with write access can merge tested changes and deploy the current main revision after a successful staging deployment. Cloudflare Worker code can use all its bindings, so write access is effectively access to the private contest data. Only add people trusted with it. Forks and outside pull requests get none of this access. Never give a collaborator an unrestricted Worker credential or permission to change production settings.
+Every collaborator with write access can merge tested changes. A merge is released to production automatically after the checks and a successful staging deployment. Cloudflare Worker code can use all its bindings, so write access is effectively access to the private contest data. Only add people trusted with it. Forks and outside pull requests get none of this access. Never give a collaborator an unrestricted Worker credential or permission to change production settings.
 
 Keep account settings, API tokens, export files, backups and Alchemy state in restricted locations. Use separate environment credentials. Settings and IDs in the deployment preset are public. A Clerk publishable key can be used by a browser. A Clerk secret key must stay on the server.
 

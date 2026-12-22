@@ -269,3 +269,36 @@ test('staging evidence excludes forks, plans, stale builds and failed or incompl
     assert.throws(() => requireStaging([{ ...staged, ...wrong }], repo, commit))
   }
 })
+test('autodeploy finds its own release and stops when production needs a migration', async () => {
+  const { lastReleased, needsMigration, started, title } = await import('../deploy.ts')
+  const run = (id: number, display_title: string, day = 1) => ({
+    id,
+    display_title,
+    created_at: '2026-12-0' + day + 'T00:00:00Z',
+  })
+  const other = 'c'.repeat(40)
+  const runs = [
+    run(1, title('staging', commit)),
+    run(2, title('staging', commit)),
+    run(3, title('staging', other)),
+  ]
+  assert.equal(started(runs, 'staging', commit, new Set([1]))!.id, 2)
+  assert.equal(started(runs, 'staging', commit, new Set([1, 2])), undefined)
+  assert.equal(started(runs, 'production', commit, new Set()), undefined)
+  assert.equal(
+    lastReleased([
+      run(4, title('production', other), 1),
+      run(5, title('production', commit), 2),
+      run(6, title('staging', other), 3),
+      run(7, 'Release production plan @ ' + other, 4),
+    ]),
+    commit
+  )
+  assert.equal(lastReleased([]), undefined)
+  const change = (...names: string[]) => ({ status: 'ahead', files: names.map((filename) => ({ filename })) })
+  assert.equal(needsMigration(change('web/People.tsx', 'docs/migrations/notes.md')), false)
+  assert.equal(needsMigration(change('src/index.ts', 'migrations/0010.sql')), true)
+  assert.equal(needsMigration({ status: 'identical' }), false)
+  for (const status of ['diverged', 'behind']) assert.throws(() => needsMigration({ status, files: [] }))
+  assert.throws(() => needsMigration(change(...Array(300).fill('a.ts'))))
+})
