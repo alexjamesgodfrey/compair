@@ -89,8 +89,9 @@ test('the people view is locked, private and matches the ledger', async () => {
     rows.slice(1).forEach((r, i) => assert(r.value === null || r.value <= rows[i].value!))
   }
   const trophies = awards(list, board)
-  const top = board.scores[0].id
-  assert(trophies.find((t) => t.name === 'Pole position')!.winner.plates.some((p) => p.id === top))
+  // Tied plates share first place, and any of their owners can hold the trophy.
+  const top = new Set(board.scores.filter((x: any) => x.rank === 1).map((x: any) => x.id))
+  assert(trophies.find((t) => t.name === 'Pole position')!.winner.plates.some((p) => top.has(p.id)))
   assert.equal(trophies.find((t) => t.name === 'Iron thumb')!.winner.alias, 'Canyon')
 })
 
