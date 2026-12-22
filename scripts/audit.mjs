@@ -28,7 +28,7 @@ for (const entry of files) {
   }
   if (
     !/\.(?:tsx?|css|mjs|md|html|yml|json|sql|txt)$/.test(path) &&
-    !['.github/CODEOWNERS', 'LICENSE', '.gitignore', '.prettierignore', '.gitleaks.toml'].includes(path)
+    !['LICENSE', '.gitignore', '.prettierignore', '.gitleaks.toml'].includes(path)
   )
     issues.push('Unexpected file type')
   const plain = content.toString()

@@ -200,7 +200,7 @@ test('a credential with access to the other service cannot be used for release',
   }
 })
 
-test('only the owner or designated collaborator can freshly dispatch verified production code', () => {
+test('any collaborator with write access can freshly dispatch verified production code', () => {
   const release = {
     ...workflow,
     COMPAIR_STAGE: 'production',
@@ -218,13 +218,11 @@ test('only the owner or designated collaborator can freshly dispatch verified pr
     ...release,
     GITHUB_ACTOR: 'teammate',
     GITHUB_TRIGGERING_ACTOR: 'teammate',
-    COMPAIR_DEPLOYER_ID: '1002',
     GITHUB_ACTOR_ID: '1002',
   }
   assert(releaseGuard('production', contributor))
   for (const [key, value] of Object.entries({
-    GITHUB_ACTOR_ID: '1003',
-    COMPAIR_DEPLOYER_ID: '',
+    GITHUB_ACTOR_ID: '',
     GITHUB_REF_PROTECTED: 'false',
     GITHUB_RUN_ATTEMPT: '2',
     GITHUB_TRIGGERING_ACTOR: 'someone-else',
@@ -233,9 +231,14 @@ test('only the owner or designated collaborator can freshly dispatch verified pr
     COMPAIR_STAGED_SHA: '1'.repeat(40),
   }))
     assert.throws(() => releaseGuard('production', { ...contributor, [key]: value }), key)
-  assert.throws(() =>
-    releaseGuard('production', { ...contributor, GITHUB_ACTOR_ID: '', COMPAIR_DEPLOYER_ID: '' })
-  )
+})
+test('a release confirms the current write permission of the same GitHub account', async () => {
+  const { requireWriter } = await import('../authorize.ts')
+  for (const permission of ['admin', 'write']) requireWriter({ permission, id: 1002 }, '1002')
+  for (const permission of ['read', 'none', ''])
+    assert.throws(() => requireWriter({ permission, id: 1002 }, '1002'))
+  assert.throws(() => requireWriter({ permission: 'write', id: 1003 }, '1002'))
+  assert.throws(() => requireWriter({ permission: 'write', id: 1002 }, undefined))
 })
 test('staging evidence excludes forks, plans, stale builds and failed or incomplete deployments', async () => {
   const { requireStaging } = await import('../authorize.ts')

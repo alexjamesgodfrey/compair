@@ -76,7 +76,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           COMPAIR_REPOSITORY: ${{ vars.COMPAIR_REPOSITORY }}
-          COMPAIR_DEPLOYER_ID: ${{ secrets.COMPAIR_DEPLOYER_ID }}
         run: node infra/authorize.ts
       - run: npm ci && npm ci --prefix infra
       - name: Build staging
@@ -99,7 +98,6 @@ jobs:
           COMPAIR_INVENTORY_SHA256: ${{ vars.COMPAIR_INVENTORY_SHA256 }}
           COMPAIR_REPOSITORY: ${{ vars.COMPAIR_REPOSITORY }}
           COMPAIR_MODE: ${{ inputs.operation }}
-          COMPAIR_DEPLOYER_ID: ${{ secrets.COMPAIR_DEPLOYER_ID }}
           COMPAIR_STAGED_SHA: ${{ steps.authority.outputs.staged }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: node release.ts

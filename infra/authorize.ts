@@ -1,5 +1,6 @@
-// This runs from protected main before dependency installation. The production
-// environment contains the optional account ID, never a public login string.
+// This runs from protected main before dependency installation. Every
+// collaborator with write access may release. GitHub already limits manual
+// dispatch to them, and the permission is confirmed again at release time.
 import { execFileSync } from 'node:child_process'
 import { appendFileSync } from 'node:fs'
 import { valid } from './spec.ts'
@@ -14,9 +15,16 @@ export function productionActor(e: NodeJS.ProcessEnv) {
       e.GITHUB_ACTOR &&
       e.GITHUB_ACTOR === e.GITHUB_TRIGGERING_ACTOR &&
       id &&
-      /^[1-9][0-9]+$/.test(id) &&
-      (id === e.GITHUB_REPOSITORY_OWNER_ID || id === e.COMPAIR_DEPLOYER_ID),
+      /^[1-9][0-9]+$/.test(id),
     'Production requires a fresh dispatch by an authorized releaser on protected main.'
+  )
+}
+
+// Match the immutable account ID. A login can be renamed and claimed again.
+export function requireWriter(access: { permission: string; id: number }, id: string | undefined) {
+  valid(
+    ['admin', 'write'].includes(access.permission) && String(access.id) === id,
+    'Production releases need current write access to this repository.'
   )
 }
 
@@ -63,6 +71,17 @@ if (import.meta.main) {
       e.GITHUB_OUTPUT,
     'Unexpected release target.'
   )
+  const access = execFileSync(
+    'gh',
+    [
+      'api',
+      'repos/' + repo + '/collaborators/' + encodeURIComponent(e.GITHUB_ACTOR!) + '/permission',
+      '--jq',
+      '{permission,id:.user.id}',
+    ],
+    { encoding: 'utf8' }
+  )
+  requireWriter(JSON.parse(access), e.GITHUB_ACTOR_ID)
   const url =
     'repos/' +
     repo +

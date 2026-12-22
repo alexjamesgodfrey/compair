@@ -36,11 +36,11 @@ Use `git add path/to/file` for any new file before the audit. Open a pull reques
 
 ## Merge and release
 
-A collaborator can squash-merge after the code owner has approved the latest changes, all four Verify jobs have passed and discussions are resolved. Merge updates from main into your branch to keep it current. Use a new branch for the next change. The shared repository protects branch history and published tags.
+Any collaborator can squash-merge once all four Verify jobs have passed and discussions are resolved. No approval is required. Ask for a review when a change touches sign-in, permissions, private data or the release workflow. Merge updates from main into your branch to keep it current. Use a new branch for the next change. The shared repository protects branch history and published tags.
 
 1. Wait for Verify on the merged commit. Copy its full SHA from main.
 2. Open [Actions → Release](https://github.com/alexjamesgodfrey/compair/actions/workflows/release.yml). Select **Run workflow**, choose `main`, `staging` and `deploy`, and paste the SHA. Test the [synthetic staging site](https://compair-staging.alexjamesgodfrey.workers.dev/).
-3. The owner or designated release collaborator can start a fresh **Release** run with `main`, `production`, the same SHA and `deploy`. An optional `plan` run is read-only. For a failed or interrupted deployment, check its status and live version before starting a new run. Reruns cannot deploy production.
+3. Any collaborator can start a fresh **Release** run with `main`, `production`, the same SHA and `deploy`. An optional `plan` run is read-only. For a failed or interrupted deployment, check its status and live version before starting a new run. Reruns cannot deploy production.
 4. Check that the release finished successfully. Confirm the sign-in page works and the season is still in the intended enrollment mode. Keep private records and screenshots out of GitHub.
 
 ## Review checklist
@@ -49,7 +49,7 @@ A collaborator can squash-merge after the code owner has approved the latest cha
 2. Exercise the changed behavior. For a visual change check small mobile, Duo, tablet and desktop, keyboard focus and reduced motion. For a voting change include a deterministic ledger test.
 3. For infrastructure, run `npm ci --prefix infra`, `npm run check:infra`, `npm run build` and `npm run build:staging`. Inspect the desired configurations with the commands below. Describe every change to roles, resources, secrets, schedules and recovery in your PR.
 4. Stage only the intended files. Run `npm run audit:public` on the index. Run the test commands in the [README](README.md). With Gitleaks installed, run `gitleaks git --redact=100`.
-5. Open a pull request against main. An owner reviews the code and infrastructure. Changes to database schema must be additive with tested backward compatibility. Keep migration application out of the automatic code release.
+5. Open a pull request against main. Changes to database schema must be additive with tested backward compatibility. Keep migration application out of the automatic code release.
 
 ```sh
 COMPAIR_STAGE=staging npm run plan --prefix infra
