@@ -148,10 +148,11 @@ try {
 
   const member = await visit(desktop, 'Explore rankings')
   await still(member.page, 'rankings')
+  await member.click('People')
+  await member.page.locator('.lane').first().waitFor()
+  await wait(1200)
   await clip(member.page, 'people', async () => {
-    await member.click('People')
-    await member.page.locator('.lane').first().waitFor()
-    await wait(1500)
+    await wait(700)
     for (const lens of ['Best plate', 'Votes', 'Garage rating']) {
       await member.click(lens)
       await wait(1250)
